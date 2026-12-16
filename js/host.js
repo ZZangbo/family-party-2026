@@ -471,8 +471,16 @@
     if (act === 'go-home') { H.goHome(); return; }
     if (act === 'qr') { H.showQr(); return; }
     if (act === 'fs') { U.fullscreen(); return; }
-    if (act === 'copy') { U.copy(joinUrl()); return; }
-    if (act === 'test-tab') { window.open(joinUrl(), '_blank'); return; }
+    if (act === 'copy') {
+      if (!H.s.room) { U.toast('방 코드를 만드는 중이에요. 잠시 후 다시 눌러 주세요'); return; }
+      U.copy(joinUrl());
+      return;
+    }
+    if (act === 'test-tab') {
+      if (!H.s.room) { U.toast('방 코드를 만드는 중이에요'); return; }
+      window.open(joinUrl(), '_blank');
+      return;
+    }
     if (act === 'restore') { H.restoreSaved(); return; }
     if (act === 'discard') { H.pendingRestore = null; H.renderLobby(true); return; }
     if (act === 'net-retry') {

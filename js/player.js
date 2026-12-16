@@ -723,11 +723,17 @@
       }
       if (g.stage === 'gallery' || g.stage === 'vote') {
         const voted = g.subs.indexOf(me.pid) >= 0;
+        const candidates = P.s.players.filter(function (p) { return g.subs.indexOf(p.pid) >= 0 && p.pid !== me.pid; });
         if (g.stage === 'vote' && !voted) {
+          if (!candidates.length) {
+            return '<div class="player-card center"><div style="font-size:36px">🖼️</div>' +
+              '<div style="font-weight:900;font-size:17px">투표할 작품이 없어요</div>' +
+              '<div class="small muted">다른 사람이 아직 안 냈어요. TV를 봐 주세요!</div></div>';
+          }
           return '<div class="player-card">' +
             '<div class="pq" style="font-size:22px">최고의 그림은?</div>' +
             '<div class="pq-sub">‘' + U.esc(g.prompt) + '’ — 하나만 골라 주세요</div><div class="divider"></div>' +
-            '<div class="choice-list">' + P.s.players.filter(p => g.subs.indexOf(p.pid) >= 0 && p.pid !== me.pid).map(function (p) {
+            '<div class="choice-list">' + candidates.map(function (p) {
               const a = U.avatar(p.avatar);
               return '<button class="choice-btn" data-pl="vote" data-pid="' + p.pid + '"><span style="font-size:20px">' + a.emoji + '</span>' + U.esc(p.name) + '의 그림</button>';
             }).join('') + '</div></div>';
