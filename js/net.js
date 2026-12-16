@@ -56,6 +56,7 @@
         if (self.alive) {
           self.bootTries++;
           if (self.bootTries <= 4 && self.h.onStatus) self.h.onStatus('연결 재시도 중…');
+          if (self.bootTries > 4 && self.h.onFail) self.h.onFail();
           setTimeout(function () { if (self.alive) self.start(self.code); }, 1800 * self.bootTries);
         }
       } else if (t === 'peer-unavailable') {

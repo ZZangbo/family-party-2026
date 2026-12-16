@@ -225,7 +225,8 @@
     const s = P.s;
     if (s.screen === 'lobby') body = VIEWS.waiting(P, me);
     else if (s.screen === 'home') body = VIEWS.home(P, me);
-    else if (s.screen === 'game' && GAMES[s.gameId] && s.g) body = VIEWS[s.gameId].ph(P, s.g, me);
+    else if (s.screen === 'game' && GAMES[s.gameId] && s.g && VIEWS[s.gameId]) body = VIEWS[s.gameId].ph(P, s.g, me);
+    else if (s.screen === 'game') body = waitingCard('TV 화면을 봐 주세요');
     else body = VIEWS.waiting(P, me);
 
     app.innerHTML = head(P, me) + '<div class="player-body">' + body + '</div>';
@@ -581,7 +582,7 @@
      ⏱️ 스톱워치
      ============================================================ */
   VIEWS.stopwatch = {
-    pkey: function (P, g) { return g.stage + ':' + (g.subs.indexOf(P.pid) >= 0 ? 1 : 0); },
+    pkey: function (P, g) { return g.stage + ':' + g.count + ':' + (g.subs.indexOf(P.pid) >= 0 ? 1 : 0); },
     ph: function (P, g, me) {
       if (g.stage !== 'run') P.tapped = null;
       if (g.stage === 'setup') return waitingCard('진행자가 준비 중이에요');

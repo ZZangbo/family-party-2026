@@ -237,7 +237,7 @@
     app.innerHTML = hostBar() + lobbyHtml();
     bindHostBar(app);
     const url = joinUrl();
-    U.qr(U.$('#lobby-qr'), url, 220);
+    if (H.s.room) U.qr(U.$('#lobby-qr'), url, 220);
     U.$$('.team-name-input', app).forEach(function (inp) {
       inp.addEventListener('change', function () {
         const i = Number(inp.dataset.team);
@@ -268,12 +268,18 @@
         '<button class="btn btn-sm btn-gold" data-act="restore">이어하기</button>' +
         '<button class="btn btn-sm btn-ghost" data-act="discard">새로 시작</button></div></div>' : '';
 
-    return '<div class="wrap wrap-wide">' + restore +
+    const netBanner = H.netFail
+      ? '<div class="card" style="margin-bottom:14px;border-color:#C0392B;background:#FDECEA">' +
+        '<div class="row wrap-row"><strong>연결 서버에 접속하지 못했어요.</strong>' +
+        '<span class="small muted">와이파이·방화벽을 확인한 뒤 다시 시도해 주세요.</span><span class="spacer"></span>' +
+        '<button class="btn btn-sm btn-primary" data-act="net-retry">다시 연결</button></div></div>' : '';
+
+    return '<div class="wrap wrap-wide">' + netBanner + restore +
       '<div class="lobby">' +
         '<div class="card code-card" style="flex-direction:column;align-items:stretch;gap:14px">' +
           '<div class="row"><div class="code-box"><div class="code-label">방 코드 · ROOM CODE</div>' +
             '<div class="code-digits">' + (H.s.room || '····') + '</div></div>' +
-            '<div class="qr-box" id="lobby-qr"></div></div>' +
+            '<div class="qr-box" id="lobby-qr">' + (H.s.room ? '' : '<div style="padding:26px 18px;font-size:13px;color:#6B565B">연결 중…</div>') + '</div></div>' +
           '<div class="join-url">' + U.esc(url) + '</div>' +
           '<div class="row wrap-row">' +
             '<button class="btn btn-sm" data-act="copy">링크 복사</button>' +
@@ -469,6 +475,13 @@
     if (act === 'test-tab') { window.open(joinUrl(), '_blank'); return; }
     if (act === 'restore') { H.restoreSaved(); return; }
     if (act === 'discard') { H.pendingRestore = null; H.renderLobby(true); return; }
+    if (act === 'net-retry') {
+      H.netFail = false;
+      H.net.bootTries = 0;
+      H.net.start(H.s.room || freshCode());
+      H.renderLobby(true);
+      return;
+    }
     if (act === 'plus' || act === 'minus') {
       const pid = t.dataset.pid;
       const p = H.player(pid);

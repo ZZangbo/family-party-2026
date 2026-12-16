@@ -95,7 +95,6 @@
         total: g.total,
         step: g.step,
         pct: STEPS[Math.min(g.step, 3)].pct,
-        img: g.stage === 'setup' ? '' : imgFor(g),
         focus: g.puzzle ? g.puzzle.focus : [50, 50],
         subs: Object.keys(g.answers || {}),
         correct: correctCount(g),

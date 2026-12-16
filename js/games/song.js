@@ -65,20 +65,17 @@
     H.playing = false;
   }
 
-  function loadAudio(H, url) {
-    stopAudio(H);
+  function loadAudio(url) {
     return new Promise(function (resolve) {
       const a = new Audio();
       a.preload = 'auto';
-      a.crossOrigin = 'anonymous';
-      a.src = url;
+      a.src = String(url).replace(/^http:/, 'https:');
       let done = false;
-      const ok = function (v) { if (done) return; done = true; resolve(v); };
+      const ok = function (v) { if (done) return; done = true; resolve(v ? a : null); };
       a.addEventListener('canplaythrough', function () { ok(true); }, { once: true });
       a.addEventListener('loadeddata', function () { ok(true); }, { once: true });
       a.addEventListener('error', function () { ok(false); }, { once: true });
       setTimeout(function () { ok(a.readyState >= 2); }, 8000);
-      H.audio = a;
       try { a.load(); } catch (e) {}
     });
   }
@@ -130,39 +127,52 @@
     return 'none';
   }
 
-  function prepareSong(H, s) {
-    H.g.song = { t: s.t || s.trackName, a: s.a || s.artistName, artwork: s.artwork || '', preview: '' };
-    H.g.audioState = 'loading';
-    H.g.alt = [cleanTitle(H.g.song.t), H.g.song.t];
-    H.refresh();
-    const q = s.trackName ? (s.trackName + ' ' + s.artistName) : (s.t + ' ' + s.a);
-    searchSong(q).then(function (list) {
-      let best = null;
-      if (list.length) {
-        best = list.find(function (r) {
-          return U.match(cleanTitle(r.trackName), [cleanTitle(s.trackName || s.t)]) ||
-            U.norm(cleanTitle(r.trackName)) === U.norm(cleanTitle(s.trackName || s.t));
-        }) || list[0];
-      }
-      if (!best) {
-        if (s.preview) { best = { previewUrl: s.preview, artworkUrl100: s.artwork, trackName: s.t, artistName: s.a }; }
-      }
-      if (!best) {
-        H.g.audioState = 'none';
-        H.g.preview = '';
-        H.refresh();
-        return;
-      }
-      H.g.song.t = cleanTitle(best.trackName || H.g.song.t);
-      H.g.song.a = best.artistName || H.g.song.a;
-      H.g.song.artwork = (best.artworkUrl100 || '').replace('100x100', '400x400');
-      H.g.alt = [cleanTitle(best.trackName), best.trackName];
-      loadAudio(H, best.previewUrl).then(function (ok) {
-        H.g.audioState = ok ? 'ready' : 'none';
-        H.g.preview = best.previewUrl;
-        H.refresh();
-      });
-    });
+  /* 후보 곡 하나를 찾아서 음원까지 준비. 실패하면 null */
+  function resolveSong(s, cb) {
+    const title = s.trackName || s.t || '';
+    const artist = s.artistName || s.a || '';
+    const queries = [title, (title + ' ' + artist).trim()];
+    const tryNext = function (i) {
+      if (i >= queries.length) { cb(null); return; }
+      searchSong(queries[i]).then(function (list) {
+        if (!list.length) { tryNext(i + 1); return; }
+        let best = list.find(function (r) {
+          return U.norm(cleanTitle(r.trackName)) === U.norm(cleanTitle(title));
+        });
+        if (!best && artist) {
+          best = list.find(function (r) { return U.norm(r.artistName).indexOf(U.norm(artist)) >= 0; });
+        }
+        if (!best) best = list[0];
+        loadAudio(best.previewUrl).then(function (audio) {
+          if (!audio) { tryNext(i + 1); return; }
+          cb({
+            audio: audio,
+            song: {
+              t: s.t || cleanTitle(best.trackName),
+              a: s.a || best.artistName || '',
+              artwork: (best.artworkUrl100 || s.artwork || '').replace('100x100', '400x400'),
+              preview: best.previewUrl
+            },
+            alt: [s.t || '', cleanTitle(best.trackName), best.trackName]
+          });
+        });
+      }).catch(function () { tryNext(i + 1); });
+    };
+    tryNext(0);
+  }
+
+  function dequeue(H) {
+    const g = H.g;
+    for (let i = 0; i < 10; i++) {
+      if (!g.queue.length) g.queue = U.shuffle(filtered(H));
+      if (!g.queue.length) return null;
+      const s = g.queue.shift();
+      if (!g.usedIds) g.usedIds = [];
+      if (g.usedIds.indexOf(s.t) >= 0 && g.queue.length) continue;
+      g.usedIds.push(s.t);
+      return s;
+    }
+    return null;
   }
 
   function nextSong(H) {
@@ -175,19 +185,38 @@
     g.stage = 'play';
     g.alt = [];
     g.song = null;
-    g.audioState = 'idle';
+    g.audioState = 'loading';
+    g.preview = '';
     stopAudio(H);
+    H.audio = null;
     if (g.round > g.total) { g.stage = 'done'; H.bump(); return; }
-    let s = null;
-    for (let i = 0; i < 6; i++) {
-      if (!g.queue.length) g.queue = U.shuffle(filtered(H));
-      s = g.queue.shift();
-      if (s) break;
-    }
-    if (!s) { H.setStage('done'); return; }
     H.lastSig = '';
     H.bump();
-    prepareSong(H, s);
+    g.token = (g.token || 0) + 1;
+    tryPick(H, g.token, 0);
+  }
+
+  /* 음원이 준비되는 곡을 찾을 때까지 후보를 넘겨가며 시도 */
+  function tryPick(H, token, tries) {
+    const g = H.g;
+    if (token !== g.token) return;
+    if (tries >= 6) {
+      g.audioState = 'none';
+      g.song = null;
+      H.refresh();
+      return;
+    }
+    const s = dequeue(H);
+    if (!s) { g.audioState = 'none'; H.refresh(); return; }
+    resolveSong(s, function (res) {
+      if (token !== g.token) { if (res && res.audio) { try { res.audio.pause(); } catch (e) {} } return; }
+      if (!res) { tryPick(H, token, tries + 1); return; }
+      g.song = res.song;
+      g.alt = res.alt.filter(Boolean);
+      g.audioState = 'ready';
+      H.audio = res.audio;
+      H.refresh();
+    });
   }
 
   function filtered(H) {
@@ -209,6 +238,8 @@
         snip: 3,
         cat: 'all',
         queue: [],
+        usedIds: [],
+        token: 0,
         song: null,
         answers: {},
         judged: {},
@@ -279,6 +310,7 @@
       if (btnWrap) {
         const played = g.played || [];
         U.$$('[data-ctl="snip"]', btnWrap).forEach(function (b) {
+          b.disabled = g.audioState !== 'ready';
           b.classList.toggle('btn-gold', played.indexOf(Number(b.dataset.sec)) < 0 && g.audioState === 'ready');
         });
       }
@@ -352,8 +384,24 @@
       if (act === 'pick') {
         const s = JSON.parse(decodeURIComponent(t.dataset.song));
         closeSearch();
-        prepareSong(H, s);
+        const g2 = H.g;
+        g2.token = (g2.token || 0) + 1;
+        const token = g2.token;
+        g2.song = null;
+        g2.alt = [];
+        g2.audioState = 'loading';
+        stopAudio(H);
+        H.audio = null;
         H.bump();
+        resolveSong(s, function (res) {
+          if (token !== g2.token) return;
+          if (!res) { g2.audioState = 'none'; H.refresh(); U.toast('이 곡은 미리듣기를 못 찾았어요'); return; }
+          g2.song = res.song;
+          g2.alt = res.alt.filter(Boolean);
+          g2.audioState = 'ready';
+          H.audio = res.audio;
+          H.refresh();
+        });
         return;
       }
     },

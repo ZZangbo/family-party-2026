@@ -52,6 +52,7 @@
   function ptsFor(H, pid) {
     const g = H.g;
     if (!g.roles || !g.roles[pid]) return 0;
+    if (!Object.keys(g.votes || {}).length) return 0;
     const t = tally(H);
     const me = g.roles[pid];
     if (me.isLiar) return t.caught ? 0 : 200;

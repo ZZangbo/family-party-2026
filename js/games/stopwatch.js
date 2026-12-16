@@ -179,6 +179,7 @@
       g.count = n;
       U.sfx('tick');
       refreshCount();
+      H.bumpOnly();
     }, 1000);
   }
 
