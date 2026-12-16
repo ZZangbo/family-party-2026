@@ -20,6 +20,33 @@
 
   function hostIdFor(code) { return PREFIX + code; }
 
+  /* ------------------------------------------------------------------
+     같은 브라우저(탭 두 개)에서 바로 테스트할 수 있는 로컬 전송
+     — TV 탭과 폰 탭이 같은 origin 이면 BroadcastChannel 로 연결합니다.
+     실제 폰·TV(다른 기기)는 그대로 WebRTC(PeerJS)를 씁니다.
+     ------------------------------------------------------------------ */
+  function LocalBus(code) {
+    this.ch = null;
+    this.handlers = [];
+    try { this.ch = new BroadcastChannel('fpj-room-' + code); } catch (e) { this.ch = null; }
+    const self = this;
+    if (this.ch) {
+      this.ch.onmessage = function (ev) {
+        const m = ev.data;
+        if (!m || !m.__fpj) return;
+        self.handlers.forEach(function (f) { try { f(m); } catch (e) {} });
+      };
+    }
+  }
+  LocalBus.prototype.post = function (obj) {
+    if (!this.ch) return;
+    obj.__fpj = true;
+    try { this.ch.postMessage(obj); } catch (e) {}
+  };
+  LocalBus.prototype.on = function (fn) { this.handlers.push(fn); };
+  LocalBus.prototype.close = function () { try { this.ch && this.ch.close(); } catch (e) {} };
+  LocalBus.supported = function () { return typeof BroadcastChannel !== 'undefined'; };
+
   /* ------------------------------------------------ HOST */
   function HostNet(handlers) {
     this.h = handlers || {};
@@ -27,6 +54,8 @@
     this.code = null;
     this.conns = new Map();       // peerId -> { conn: DataConnection, pid: string }
     this.pidToPeer = new Map();   // pid -> peerId
+    this.local = new Set();       // 같은 브라우저 탭에서 온 pid
+    this.bus = null;
     this.alive = true;
     this.bootTries = 0;
   }
@@ -36,6 +65,27 @@
     self.code = code;
     if (self.peer) { try { self.peer.destroy(); } catch (e) {} }
     self.conns.clear(); self.pidToPeer.clear();
+    if (self.bus) self.bus.close();
+    self.local.clear();
+
+    /* 같은 브라우저 안의 참가자 탭 */
+    if (LocalBus.supported()) {
+      self.bus = new LocalBus(code);
+      self.bus.on(function (m) {
+        if (m.to !== 'host') return;
+        if (m.t === 'hello') { self.bus.post({ to: m.pid, t: 'yes' }); return; }
+        if (m.t === 'hb') { self.bus.post({ to: m.pid, t: 'hb' }); return; }
+        if (m.t === 'bye') { self.local.delete(m.pid); if (self.h.onLeave) self.h.onLeave(m.pid); return; }
+        if (m.t === 'join') {
+          self.local.add(m.pid);
+          self.h.onJoin && self.h.onJoin(m.pid, m, function (reply) {
+            self.bus.post({ to: m.pid, payload: reply });
+          });
+          return;
+        }
+        if (self.h.onData) self.h.onData(m.pid, m.payload);
+      });
+    }
 
     const peer = new Peer(hostIdFor(code), OPTS);
     self.peer = peer;
@@ -112,6 +162,10 @@
   }
 
   HostNet.prototype.send = function (pid, obj) {
+    if (this.local.has(pid) && this.bus) {
+      this.bus.post({ to: pid, payload: obj });
+      return true;
+    }
     const peerId = this.pidToPeer.get(pid);
     if (!peerId) return false;
     const e = this.conns.get(peerId);
@@ -124,18 +178,23 @@
     this.conns.forEach(function (e) {
       if (e && e.conn.open) { try { e.conn.send(obj); n++; } catch (err) {} }
     });
+    if (this.bus && this.local.size) {
+      this.bus.post({ to: '*', payload: obj });
+      n += this.local.size;
+    }
     return n;
   };
 
   HostNet.prototype.count = function () {
     let n = 0;
     this.conns.forEach(function (e) { if (e && e.conn.open) n++; });
-    return n;
+    return n + this.local.size;
   };
 
   HostNet.prototype.destroy = function () {
     this.alive = false;
     try { this.peer && this.peer.destroy(); } catch (e) {}
+    if (this.bus) this.bus.close();
   };
 
   /* ---------------------------------------------- PLAYER */
@@ -150,16 +209,67 @@
     this.retry = 0;
     this.retryTimer = null;
     this.everConnected = false;
+    this.localMode = false;
+    this.bus = null;
+    this.hbTimer = null;
+    this.lastHeard = 0;
   }
 
-  PlayerNet.prototype.start = function (code) {
+  PlayerNet.prototype.start = function (code, pid) {
     const self = this;
     self.code = code;
+    if (pid) self.pid = pid;
     self.joined = false;
     self.retry = 0;
+    if (self.localMode) return;
+    self._probeLocal();
+    self._startPeer();
+  };
+
+  /* 같은 브라우저에 TV 탭이 있으면 그쪽으로 바로 연결 (테스트용) */
+  PlayerNet.prototype._probeLocal = function () {
+    const self = this;
+    if (!LocalBus.supported()) return;
+    if (!self.bus) {
+      self.bus = new LocalBus(self.code);
+      self.bus.on(function (m) {
+        if (!m) return;
+        self.lastHeard = Date.now();
+        if (m.to !== self.pid && m.to !== '*') return;
+        if (m.t === 'yes') { self._goLocal(); return; }
+        if (m.payload && self.h.onData) self.h.onData(m.payload);
+      });
+    }
+    self.bus.post({ to: 'host', t: 'hello', pid: self.pid });
+    setTimeout(function () {
+      if (!self.alive || self.localMode) return;
+      self.bus.post({ to: 'host', t: 'hello', pid: self.pid });
+    }, 600);
+  };
+
+  PlayerNet.prototype._goLocal = function () {
+    const self = this;
+    if (self.localMode) return;
+    self.localMode = true;
+    self.everConnected = true;
+    self.lastHeard = Date.now();
+    if (self.peer) { try { self.peer.destroy(); } catch (e) {} self.peer = null; }
+    if (self.retryTimer) { clearTimeout(self.retryTimer); self.retryTimer = null; }
+    if (self.h.onOpen) self.h.onOpen();
+    if (self.hbTimer) clearInterval(self.hbTimer);
+    self.hbTimer = setInterval(function () {
+      if (!self.alive) return;
+      self.bus.post({ to: 'host', t: 'hb', pid: self.pid });
+      if (Date.now() - self.lastHeard > 12000 && self.h.onClose) self.h.onClose();
+    }, 3000);
+  };
+
+  PlayerNet.prototype._startPeer = function () {
+    const self = this;
     if (!self.peer) {
       self.peer = new Peer(null, OPTS);
       self.peer.on('error', function (err) {
+        if (self.localMode) return;
         const t = err && err.type;
         if (t === 'peer-unavailable') {
           if (!self.everConnected) {
@@ -217,15 +327,23 @@
     self.retryTimer = setTimeout(function () {
       self.retryTimer = null;
       if (!self.alive) return;
-      if (!self.peer) { self.peer = null; self.start(self.code); return; }
-      if (self.peer.destroyed) { self.peer = null; self.start(self.code); return; }
+      if (!self.peer) { self.peer = null; self.start(self.code, self.pid); return; }
+      if (self.peer.destroyed) { self.peer = null; self.start(self.code, self.pid); return; }
       if (self.peer.open) self._connect();
-      else if (self.peer.disconnected) { try { self.peer.reconnect(); } catch (e) { self.start(self.code); } }
+      else if (self.peer.disconnected) { try { self.peer.reconnect(); } catch (e) { self.start(self.code, self.pid); } }
       else self._scheduleReconnect();
     }, wait);
   };
 
   PlayerNet.prototype.send = function (obj) {
+    if (this.localMode && this.bus) {
+      if (obj && obj.t === 'join') {
+        this.bus.post({ to: 'host', t: 'join', pid: this.pid, name: obj.name, avatar: obj.avatar, team: obj.team });
+      } else {
+        this.bus.post({ to: 'host', pid: this.pid, payload: obj });
+      }
+      return true;
+    }
     if (this.conn && this.conn.open) {
       try { this.conn.send(obj); return true; } catch (e) { return false; }
     }
@@ -235,8 +353,11 @@
   PlayerNet.prototype.destroy = function () {
     this.alive = false;
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.hbTimer) clearInterval(this.hbTimer);
+    if (this.localMode && this.bus) this.bus.post({ to: 'host', t: 'bye', pid: this.pid });
     try { this.conn && this.conn.close(); } catch (e) {}
     try { this.peer && this.peer.destroy(); } catch (e) {}
+    if (this.bus) this.bus.close();
   };
 
   window.NET = {

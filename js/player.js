@@ -28,6 +28,9 @@
   /* ------------------------------------------------ boot */
   P.boot = function (room) {
     document.body.classList.add('mode-player');
+    window.addEventListener('pagehide', function () {
+      if (P.net && P.net.localMode && P.net.bus) P.net.bus.post({ to: 'host', t: 'bye', pid: P.pid });
+    });
     P.room = room || '';
     const params = new URLSearchParams(location.search);
     const qName = params.get('name') || '';
@@ -122,6 +125,7 @@
         },
         onData: onHostData,
         onUnavailable: function () {
+          if (P.net && P.net.localMode) return;
           P.state = 'error';
           P.errorMsg = '방을 찾을 수 없어요. TV 화면의 4자리 코드를 확인해 주세요.';
           if (P.net) { P.net.destroy(); P.net = null; }
@@ -135,7 +139,7 @@
         }
       });
     }
-    P.net.start(P.room);
+    P.net.start(P.room, P.pid);
   }
 
   function syncClock() {
