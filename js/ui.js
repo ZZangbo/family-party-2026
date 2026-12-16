@@ -163,7 +163,11 @@
         if (f.y > h + 10 || f.x < -20 || f.x > w + 20) { flakes[i] = newFlake(false); continue; }
         g.beginPath();
         g.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        g.fillStyle = 'rgba(255,255,255,' + f.a + ')';
+        g.fillStyle = 'rgba(172,199,226,' + (f.a * .9).toFixed(2) + ')';
+        g.fill();
+        g.beginPath();
+        g.arc(f.x - f.r * .25, f.y - f.r * .25, f.r * .5, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(255,255,255,' + (f.a * .85).toFixed(2) + ')';
         g.fill();
       }
       raf = requestAnimationFrame(frame);

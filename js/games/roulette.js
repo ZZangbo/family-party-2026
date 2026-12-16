@@ -13,7 +13,7 @@
     { label: '+30', type: 'add', v: 30, color: '#3E6B8A', text: '#fff' },
     { label: '+200', type: 'add', v: 200, color: '#7B2231', text: '#fff' },
     { label: '1등의 70%', type: 'catchup', v: 0.7, color: '#E8C96A', text: '#3B2A08' },
-    { label: '우리 팀 +100', type: 'teamadd', v: 100, color: '#2C6A50', text: '#fff' },
+    { label: '팀 +100', type: 'teamadd', v: 100, color: '#2C6A50', text: '#fff' },
     { label: '×1.5', type: 'mul', v: 1.5, color: '#8C5A3B', text: '#fff' }
   ];
   const SEG = 360 / SEGMENTS.length;
@@ -44,7 +44,7 @@
       ctx.translate(R * 0.62, 0);
       ctx.rotate(Math.PI / 2);
       ctx.fillStyle = s.text;
-      ctx.font = '700 ' + Math.round(R * 0.115) + 'px Pretendard, sans-serif';
+      ctx.font = '700 ' + Math.round(R * 0.105) + 'px Pretendard, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(s.label, 0, 0);

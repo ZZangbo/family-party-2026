@@ -275,7 +275,7 @@
   function zoomStyle(g) {
     const k = (STEPS[Math.min(g.step, 3)].k);
     const f = (g.puzzle && g.puzzle.focus) || [50, 50];
-    return 'background-image:url("' + imgFor(g) + '");' +
+    return "background-image:url('" + imgFor(g) + "');" +
       'background-size:' + k + '% ' + k + '%;' +
       'background-position:' + f[0] + '% ' + f[1] + '%;' +
       'background-repeat:no-repeat;';

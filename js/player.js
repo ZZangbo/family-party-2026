@@ -363,10 +363,13 @@
       '<div style="font-weight:800;margin-top:6px">' + U.esc(msg || 'TV 화면을 봐 주세요') + '</div>' +
       '<div class="small muted" style="margin-top:4px">진행자가 다음 단계로 넘기면 여기에 나타나요</div></div>';
   }
-  function inputAnswer(P, id, ph, btn) {
-    return '<input class="answer-input" id="' + id + '" maxlength="40" placeholder="' + U.esc(ph) + '" ' +
+  function inputAnswer(P, id, ph, btn, val) {
+    return '<input class="answer-input" id="' + id + '" maxlength="40" placeholder="' + U.esc(ph) + '" value="' + U.esc(val || '') + '" ' +
       'autocomplete="off" autocapitalize="off" spellcheck="false">' +
       '<button class="btn btn-primary btn-xl btn-block" data-pl="send" data-target="' + id + '">' + (btn || '제출') + '</button>';
+  }
+  function lastSent(P, game, round) {
+    return (P.sent && P.sent.game === game && P.sent.round === round) ? P.sent.v : '';
   }
 
   // delegate player actions
@@ -380,6 +383,7 @@
       const v = inp ? inp.value.trim() : '';
       if (!v) { U.toast('답을 적어 주세요'); if (inp) inp.focus(); return; }
       P.net.send({ t: 'ans', v: v });
+      P.sent = { round: P.s.g ? P.s.g.round : 0, game: P.s.gameId, v: v };
       P.editMode = false;
       P.lastKey = '';
       U.sfx('ding');
@@ -388,7 +392,10 @@
     }
     if (act === 'pick') {
       P.net.send({ t: 'pick', v: Number(t.dataset.i) });
+      P.myPick = { round: P.s.g ? P.s.g.round : 0, game: P.s.gameId, i: Number(t.dataset.i) };
       U.sfx('ding');
+      P.lastKey = '';
+      setTimeout(function () { P.render(true); }, 100);
       return;
     }
     if (act === 'buzz') {
@@ -449,10 +456,11 @@
       }
 
       const mine = (g.rows || []).find(r => r.pid === me.pid);
+      const mineV = (P.sent && P.sent.game === 'song' && P.sent.round === g.round) ? P.sent.v : (mine ? mine.v : '');
       const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
       if (done) {
         return '<div class="player-card center"><div class="small muted">내가 쓴 답</div>' +
-          '<div style="font-family:var(--display);font-size:28px;color:var(--burgundy);margin:6px 0">' + U.esc(mine ? mine.v : '') + '</div>' +
+          '<div style="font-family:var(--display);font-size:28px;color:var(--burgundy);margin:6px 0">' + U.esc(mineV) + '</div>' +
           '<button class="btn btn-sm btn-ghost" data-pl="edit">다시 쓰기</button>' +
           '<div class="small muted" style="margin-top:10px">TV에서 정답을 공개할 때까지 기다려요</div></div>' +
           '<div class="pstatus"><span class="pill">제출 <span data-live="subs">' + g.subs.length + ' / ' + P.s.players.length + '명</span></span></div>';
@@ -461,7 +469,7 @@
         '<div class="pq">이 노래는?</div>' +
         '<div class="pq-sub">전주를 듣고 제목을 적어 주세요.<br>가수만 맞혀도 절반 점수!</div>' +
         '<div class="divider"></div>' +
-        inputAnswer(P, 'song-in', '노래 제목 (예: 밤편지)', '제출하기') +
+        inputAnswer(P, 'song-in', '노래 제목 (예: 밤편지)', '제출하기', lastSent(P, 'song', g.round)) +
         '<div class="small muted center" style="margin-top:8px">여러 번 제출할 수 있어요. 마지막 답으로 채점!</div></div>';
     }
   };
@@ -493,7 +501,7 @@
         '<div class="pq">이 사진 속 물건은?</div>' +
         '<div class="pq-sub">지금 ' + g.pct + '%만 보여요. 빨리 맞힐수록 점수가 커요!</div>' +
         '<div class="divider"></div>' +
-        inputAnswer(P, 'zoom-in', '예: 눈사람', '제출하기') + '</div>';
+        inputAnswer(P, 'zoom-in', '예: 눈사람', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
     }
   };
 
@@ -528,7 +536,9 @@
         }
         return '<div class="player-card center"><div class="pq" style="font-size:20px">' + U.esc(g.q) + '</div>' + extra + '</div>';
       }
-      const myIdx = g.answers ? g.answers[me.pid] : null;
+      const myIdxSaved = (P.myPick && P.myPick.game === 'telepathy' && P.myPick.round === g.round) ? P.myPick.i : null;
+      let myIdx = myIdxSaved;
+      if (g.answers && g.answers[me.pid] != null) myIdx = g.answers[me.pid];
       const picked = myIdx != null ? g.choices[myIdx] : null;
       return '<div class="player-card">' +
         '<div class="pq" style="font-size:clamp(20px,5.4vw,26px)">' + U.esc(g.q) + '</div>' +
@@ -576,7 +586,7 @@
         '<div class="center" style="font-family:var(--display);font-size:clamp(38px,12vw,54px);color:var(--burgundy);letter-spacing:.14em">' + U.esc(g.choseong) + '</div>' +
         hintBox +
         '<div class="divider"></div>' +
-        inputAnswer(P, 'cs-in', '정답을 적어 주세요', '제출하기') +
+        inputAnswer(P, 'cs-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'chosung', g.round)) +
         '<div class="small muted center" style="margin-top:8px">힌트 ' + g.hintStage + '개 사용 · 지금 맞히면 ' + [100, 70, 50, 30][Math.min(3, g.hintStage)] + '점</div>' +
         '</div>';
     }
