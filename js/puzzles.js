@@ -6,7 +6,15 @@
 
   function svg(inner, extra) {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">' +
-      (extra || '') + inner + '</svg>';
+      (extra || '') +
+      '<defs><pattern id="grain" width="26" height="26" patternUnits="userSpaceOnUse">' +
+      '<circle cx="5" cy="7" r="1.6" fill="#ffffff" opacity="0.22"/>' +
+      '<circle cx="17" cy="19" r="1.3" fill="#000000" opacity="0.10"/>' +
+      '<circle cx="22" cy="4" r="0.9" fill="#000000" opacity="0.07"/>' +
+      '</pattern></defs>' +
+      inner +
+      '<rect width="800" height="800" fill="url(#grain)"/>' +
+      '</svg>';
   }
   function stars(n, seed) {
     let s = '', x = seed || 7;
@@ -291,8 +299,8 @@
     { id: 'snowman', name: '눈사람', answers: ['눈사람'], focus: [50, 44], svg: snowman },
     { id: 'santa', name: '산타 할아버지', answers: ['산타', '산타클로스', '산타 할아버지', 'santa'], focus: [42, 52], svg: santa },
     { id: 'reindeer', name: '루돌프', answers: ['루돌프', '사슴', '순록', 'reindeer'], focus: [50, 64], svg: reindeer },
-    { id: 'tree', name: '크리스마스 트리', answers: ['크리스마스 트리', '트리', '나무', 'christmas tree'], focus: [50, 46], svg: tree },
-    { id: 'gift', name: '선물 상자', answers: ['선물', '선물 상자', '선물상자', '상자', 'gift'], focus: [46, 34], svg: gift },
+    { id: 'tree', name: '크리스마스 트리', answers: ['크리스마스 트리', '트리', '나무', 'christmas tree'], focus: [40, 74], svg: tree },
+    { id: 'gift', name: '선물 상자', answers: ['선물', '선물 상자', '선물상자', '상자', 'gift'], focus: [30, 66], svg: gift },
     { id: 'village', name: '눈 오는 마을', answers: ['마을', '눈 오는 마을', '집', '겨울 마을'], focus: [50, 66], svg: village }
   ];
 })();
