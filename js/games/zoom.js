@@ -47,11 +47,18 @@
     g.stage = 'play';
     if (g.round > g.total) { g.stage = 'done'; H.bump(); return; }
     if (g.mode === 'mix') {
-      const pool = window.ZOOM_PUZZLES.filter(function (p) { return g.used.indexOf(p.id) < 0; });
-      if (!pool.length) { g.stage = 'done'; H.bump(); return; }
-      const p = U.pick(pool);
-      g.used.push(p.id);
-      g.puzzle = { kind: 'builtin', id: p.id, name: p.name, answers: p.answers, svg: p.svg, focus: p.focus };
+      if (g.pending) {
+        const p = g.pending;
+        g.pending = null;
+        g.used.push(p.id);
+        g.puzzle = { kind: 'builtin', id: p.id, name: p.name, answers: p.answers, svg: p.svg, focus: p.focus };
+      } else {
+        const pool = window.ZOOM_PUZZLES.filter(function (p) { return g.used.indexOf(p.id) < 0; });
+        if (!pool.length) { g.stage = 'done'; H.bump(); return; }
+        const p = U.pick(pool);
+        g.used.push(p.id);
+        g.puzzle = { kind: 'builtin', id: p.id, name: p.name, answers: p.answers, svg: p.svg, focus: p.focus };
+      }
     }
     H.lastSig = '';
     H.bump();
@@ -185,8 +192,10 @@
       if (act === 'pick-puzzle') {
         const p = window.ZOOM_PUZZLES.find(x => x.id === t.dataset.id);
         if (!p) return;
-        g.mode = 'mix'; g.total = Math.max(1, g.total); g.round = 0; g.used = [];
-        g.puzzle = { kind: 'builtin', id: p.id, name: p.name, answers: p.answers, svg: p.svg, focus: p.focus };
+        g.mode = 'mix';
+        g.round = 0;
+        g.used = [];
+        g.pending = p;
         newRound(H);
         return;
       }
