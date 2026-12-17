@@ -164,6 +164,7 @@ h3{font-size:var(--t-sub)}
 .home{display:grid;grid-template-columns:1.25fr .75fr;gap:var(--gap);align-items:stretch;flex:1;min-height:0}
 @media(max-width:1100px){.home{grid-template-columns:1fr}}
 .home > div{display:flex;flex-direction:column;min-height:0}
+.home > div > .board{flex:1}
 .section-title{display:flex;align-items:center;gap:.6em;margin:0 0 var(--gap)}
 .section-title h2{font-size:var(--t-title)}
 .section-title .line{flex:1;height:2px;background:var(--line)}

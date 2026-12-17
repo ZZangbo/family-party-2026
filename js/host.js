@@ -345,7 +345,7 @@
         '<div class="tt-score">' + U.fmt(sc) + '<span class="tiny muted"> ·' + n + '명</span></div></div>';
     }).join('');
 
-    return '<div class="wrap wrap-wide">' +
+    return '<div class="wrap wrap-wide" style="flex:1;display:flex;flex-direction:column;min-height:0">' +
       '<div class="home">' +
         '<div>' +
           '<div class="section-title"><h2>게임을 고르세요</h2><span class="line"></span>' +
