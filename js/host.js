@@ -142,9 +142,9 @@
       onCodeTaken: function (code) {
         // 같은 코드를 다시 잡아본다(이전 탭의 소켓이 아직 살아있는 경우가 대부분).
         H.codeTries = (H.codeTries || 0) + 1;
-        if (H.codeTries <= 3) {
+        if (H.codeTries <= 5) {
           U.toast('방 코드를 다시 준비하는 중… (' + H.codeTries + ')');
-          setTimeout(function () { if (H.net) H.net.start(code); }, 1200 * H.codeTries);
+          setTimeout(function () { if (H.net) H.net.start(code); }, 1000 * H.codeTries);
           return;
         }
         H.codeTries = 0;
@@ -511,6 +511,14 @@
   });
 
   H.boot = function () {
+    // 페이지를 닫거나 새로고침할 때 방 코드를 서버에서 반납해, 다시 열 때 같은 코드를 바로 쓸 수 있게 한다
+    const release = function () {
+      try { if (H.net) H.net.destroy(); } catch (e) {}
+      H.net = null;
+    };
+    window.addEventListener('pagehide', release);
+    window.addEventListener('beforeunload', release);
+
     // ?host=1&room=8612 처럼 코드를 고정할 수 있다 (TV 북마크용)
     const params = new URLSearchParams(location.search);
     const fixed = (params.get('room') || params.get('r') || '').trim();
