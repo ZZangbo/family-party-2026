@@ -32,15 +32,16 @@ window.AVATARS = [
 window.TEAM_COLORS = ['#A63A4A', '#1F4D3A', '#C9A227', '#3E6B8A'];
 window.TEAM_SOFT = ['#FBEEF1', '#EAF3EE', '#FBF4DE', '#EAF1F7'];
 
+/* TV 홈: 이름 위주로 짧게 (설명은 한 줄만) */
 window.GAMES_META = [
-  { id: 'song', emoji: '🎵', name: '노래 맞추기', desc: '전주 1초부터 30초까지, 무슨 노래일까요?', color: '#A63A4A' },
-  { id: 'zoom', emoji: '🔍', name: '초근접 사진 퀴즈', desc: '작은 부분에서 시작해 점점 넓혀요. 빨리 맞힐수록 고득점!', color: '#1F4D3A' },
-  { id: 'telepathy', emoji: '🧠', name: '세대공감 텔레파시', desc: '가족끼리 같은 답이면 성공! 다수결 눈치 게임도 있어요.', color: '#C9A227' },
-  { id: 'chosung', emoji: '🔤', name: '초성·연상 퀴즈', desc: '초성과 힌트로 정답을 맞혀요. 2학년도 어른도 공평해요!', color: '#3E6B8A' },
-  { id: 'stopwatch', emoji: '⏱️', name: '인간 스톱워치', desc: '눈을 감고 10.00초를 세어보세요.', color: '#7B2231' },
-  { id: 'liar', emoji: '🕵️', name: '라이어 게임', desc: '한 명만 다른 단어를 받았어요. 설명으로 찾아내세요!', color: '#2C6A50' },
-  { id: 'drawing', emoji: '🎨', name: '15초 그림 퀴즈', desc: '15초 안에 그려서 제출! TV 갤러리에 다 함께 공개.', color: '#A63A4A' },
-  { id: 'roulette', emoji: '🎁', name: '막판 뒤집기 찬스', desc: '룰렛을 돌려 점수를 뒤집어요. 아이들 역전 찬스!', color: '#C9A227' }
+  { id: 'song', emoji: '🎵', name: '노래 맞추기', desc: '전주 1초부터', color: '#A63A4A' },
+  { id: 'zoom', emoji: '🔍', name: '초근접 사진', desc: '5%부터 확대', color: '#1F4D3A' },
+  { id: 'telepathy', emoji: '🧠', name: '텔레파시', desc: '같은 답이면 성공', color: '#C9A227' },
+  { id: 'chosung', emoji: '🔤', name: '초성 퀴즈', desc: '힌트는 하나씩', color: '#3E6B8A' },
+  { id: 'stopwatch', emoji: '⏱️', name: '인간 스톱워치', desc: '10초를 세어요', color: '#7B2231' },
+  { id: 'liar', emoji: '🕵️', name: '라이어 게임', desc: '다른 단어를 찾아라', color: '#2C6A50' },
+  { id: 'drawing', emoji: '🎨', name: '그림 퀴즈', desc: '15초 안에 그려요', color: '#A63A4A' },
+  { id: 'roulette', emoji: '🎁', name: '막판 뒤집기', desc: '룰렛 한 번', color: '#C9A227' }
 ];
 
 /* ---------------- 텔레파시 ---------------- */
@@ -68,21 +69,23 @@ window.TELEPATHY_MAJORITY = [
   { q: '산타에게 가장 받고 싶은 선물은?', choices: ['게임기', '자전거', '책', '옷', '현금', '여행'] },
   { q: '노래방에 가면 첫 곡으로 부를 것 같은 것은?', choices: ['신나는 댄스곡', '슬픈 발라드', '트로트', '동요', '랩', '응원가'] },
   { q: '이 중에서 가장 오래 걸리는 것은?', choices: ['이불 밖으로 나오기', '숙제하기', '아침에 일어나기', '양치하기', '밥 먹기', '잠들기'] },
-  { q: '우리 모두가 가장 많이 하는 거짓말은?', choices: ['"오늘부터 운동"', '"조금만 더 자고"', '"배불러서 못 먹어"', '"이거 내 거 아냐"', '"다 했어"', '거짓말 안 해요'] },
   { q: '이 중 가장 값이 비쌀 것 같은 것은?', choices: ['자전거', '스마트폰', '텔레비전', '커피 한 잔', '아이스크림', '책'] },
   { q: '우리 집에서 가장 싸우기 쉬운 주제는?', choices: ['TV 채널', '청소', '숙제', '메뉴 정하기', '핸드폰 시간', '잠자리'] },
-  { q: '눈사람이 가장 아쉬워할 것은?', choices: ['여름', '햇빛', '따뜻한 방', '수영', '아이스크림', '해변'] }
+  { q: '눈사람이 가장 아쉬워할 것은?', choices: ['여름', '햇빛', '따뜻한 방', '수영', '아이스크림', '해변'] },
+  { q: '가족 여행에서 가장 먼저 하는 것은?', choices: ['사진 찍기', '맛집 찾기', '짐 풀기', '산책', '낮잠', '쇼핑'] }
 ];
 
-/* ---------------- 초성 퀴즈 ---------------- */
+/* ---------------- 초성 퀴즈 (초성은 정답의 첫 글자들에서 자동 계산해 검증함: tools/chosung.py) ---------------- */
 window.CHOSUNG = [
+  // c: 초성 / a: 정답 목록(첫 번째가 대표) / h: 힌트 / tier: kid·all·adult
+
   { c: 'ㄴㅅㄹ', a: ['눈사람'], h: ['겨울에 눈으로 만드는 사람', '당근 코를 달아요', '햇빛에 녹아요'], tier: 'kid' },
   { c: 'ㅂㅇㅃ', a: ['붕어빵'], h: ['겨울 길거리 간식', '팥이 들어 있어요', '붕어 모양이에요'], tier: 'kid' },
-  { c: 'ㅅㅌㅇ', a: ['산타', '산타클로스'], h: ['12월에 옵니다', '빨간 옷을 입어요', '선물을 나눠줘요'], tier: 'kid' },
-  { c: 'ㄹㄷ', a: ['루돌프'], h: ['코가 빨개요', '썰매를 끌어요', '사슴 친구예요'], tier: 'kid' },
+  { c: 'ㅅㅌ', a: ['산타', '산타클로스'], h: ['12월에 옵니다', '빨간 옷을 입어요', '선물을 나눠줘요'], tier: 'kid' },
+  { c: 'ㄹㄷㅍ', a: ['루돌프'], h: ['코가 빨개요', '썰매를 끌어요', '사슴 친구예요'], tier: 'kid' },
   { c: 'ㅋㄹㅅㅁㅅ', a: ['크리스마스'], h: ['12월 25일', '트리를 꾸며요', '선물을 주고받아요'], tier: 'kid' },
-  { c: 'ㄱㅅㅁㄹ', a: ['곰세마리'], h: ['아이들이 부르는 동요', '가족이 셋', '뚱뚱해요'], tier: 'kid' },
-  { c: 'ㅌㅇ', a: ['토끼'], h: ['귀가 아주 길어요', '당근을 좋아해요', '깡총깡총 뛰어요'], tier: 'kid' },
+  { c: 'ㄱㅅㅁㄹ', a: ['곰세마리', '곰 세 마리'], h: ['아이들이 부르는 동요', '가족이 셋', '뚱뚱해요'], tier: 'kid' },
+  { c: 'ㅌㄲ', a: ['토끼'], h: ['귀가 아주 길어요', '당근을 좋아해요', '깡총깡총 뛰어요'], tier: 'kid' },
   { c: 'ㅎㄹㅇ', a: ['호랑이'], h: ['어흥!', '줄무늬가 있어요', '산속의 왕'], tier: 'kid' },
   { c: 'ㅁㅈㄱ', a: ['무지개'], h: ['비가 그친 뒤에 보여요', '일곱 가지 색', '하늘에 떠요'], tier: 'kid' },
   { c: 'ㅇㅇㅅㅋㄹ', a: ['아이스크림'], h: ['차가운 간식', '콘에 담겨 있어요', '여름에 먹어요'], tier: 'kid' },
@@ -90,28 +93,31 @@ window.CHOSUNG = [
   { c: 'ㅇㄱㅅㅇ', a: ['아기상어'], h: ['바다에 살아요', '동요로 유명해요', '상어 가족'], tier: 'kid' },
   { c: 'ㅂㄴㄴ', a: ['바나나'], h: ['노란색 과일', '원숭이가 좋아해요', '길쭉해요'], tier: 'kid' },
   { c: 'ㅅㅂ', a: ['수박'], h: ['여름 과일', '빨간 속', '씨가 많아요'], tier: 'kid' },
-  { c: 'ㅋ', a: ['코끼리'], h: ['코가 길어요', '아주 커요', '귀가 넓어요'], tier: 'kid' },
-  { c: 'ㅅㅍㅇㅊ', a: ['스파이더맨'], h: ['거미줄을 쏴요', '영화 주인공', '빨간 옷'], tier: 'kid' },
+  { c: 'ㅋㄲㄹ', a: ['코끼리'], h: ['코가 길어요', '아주 커요', '귀가 넓어요'], tier: 'kid' },
+  { c: 'ㅅㅍㅇㄷㅁ', a: ['스파이더맨'], h: ['거미줄을 쏴요', '영화 주인공', '빨간 옷'], tier: 'kid' },
+  { c: 'ㄱㅇㅇ', a: ['고양이'], h: ['야옹', '쥐를 잡아요', '수염이 있어요'], tier: 'kid' },
+  { c: 'ㅊㄱㄱ', a: ['축구공'], h: ['발로 차요', '골대에 넣어요', '동그랗고 검고 하얘요'], tier: 'kid' },
+  { c: 'ㅈㅅ', a: ['주사'], h: ['병원에서 놀라요', '아파요', '바늘로 놓아요'], tier: 'kid' },
+  { c: 'ㅂㅎ', a: ['방학'], h: ['학교를 안 가요', '여름과 겨울에 있어요', '아이들이 기다려요'], tier: 'kid' },
   { c: 'ㄱㅂ', a: ['김밥'], h: ['밥을 말아요', '김으로 싸요', '소풍 갈 때 먹어요'], tier: 'all' },
-  { c: 'ㄷㅂㄲ', a: ['된장찌개'], h: ['국이에요', '콩으로 만들어요', '밥과 함께 먹어요'], tier: 'all' },
+  { c: 'ㄷㅈㅉㄱ', a: ['된장찌개'], h: ['국이에요', '콩으로 만들어요', '밥과 함께 먹어요'], tier: 'all' },
   { c: 'ㅈㄷ', a: ['지도'], h: ['길을 알려줘요', '종이로 만들어요', '여행할 때 봐요'], tier: 'all' },
   { c: 'ㅎㄱ', a: ['한강'], h: ['서울에 있어요', '다리가 많아요', '자전거를 타요'], tier: 'all' },
   { c: 'ㅋㅍ', a: ['커피'], h: ['아침에 마셔요', '카페인이 있어요', '검은색이에요'], tier: 'all' },
   { c: 'ㅎㄷㅍ', a: ['핸드폰'], h: ['항상 들고 다녀요', '문자를 보내요', '배터리가 필요해요'], tier: 'all' },
-  { c: 'ㅈㅊ', a: ['자전거'], h: ['바퀴가 두 개', '페달을 밟아요', '헬멧을 써요'], tier: 'all' },
-  { c: 'ㄴㅇ', a: ['나이'], h: ['생일이 지나면 늘어요', '숫자로 말해요', '어른은 잘 안 말해요'], tier: 'all' },
+  { c: 'ㅈㅈㄱ', a: ['자전거'], h: ['바퀴가 두 개', '페달을 밟아요', '헬멧을 써요'], tier: 'all' },
   { c: 'ㄷㅇㅇㅌ', a: ['다이어트'], h: ['살을 빼는 일', '연초에 결심해요', '운동과 식단'], tier: 'all' },
-  { c: 'ㅇㅂㄷ', a: ['이불'], h: ['잘 때 덮어요', '겨울에 좋아요', '아침에 정리해요'], tier: 'all' },
-  { c: 'ㅅㅇㅇㅅ', a: ['생일'], h: ['축하받는 날', '케이크를 먹어요', '선물을 받아요'], tier: 'all' },
-  { c: 'ㅁㅎ', a: ['모자'], h: ['머리에 써요', '겨울에 좋아요', '귀마개와 함께'], tier: 'all' },
-  { c: 'ㅌㅂ', a: ['텔레비전', '티비'], h: ['거실에 있어요', '리모컨으로 켜요', '드라마를 봐요'], tier: 'all' },
+  { c: 'ㅇㅂ', a: ['이불'], h: ['잘 때 덮어요', '겨울에 좋아요', '아침에 정리해요'], tier: 'all' },
+  { c: 'ㅅㅇ', a: ['생일'], h: ['축하받는 날', '케이크를 먹어요', '선물을 받아요'], tier: 'all' },
+  { c: 'ㅁㅈ', a: ['모자'], h: ['머리에 써요', '겨울에 좋아요', '귀마개와 함께'], tier: 'all' },
+  { c: 'ㅌㄹㅂㅈ', a: ['텔레비전', '티비'], h: ['거실에 있어요', '리모컨으로 켜요', '드라마를 봐요'], tier: 'all' },
   { c: 'ㅇㄱ', a: ['안경'], h: ['눈에 써요', '잘 보이게 해줘요', '렌즈를 끼기도 해요'], tier: 'all' },
-  { c: 'ㅇㅈㅌ', a: ['이자'], h: ['은행에서 나와요', '돈에 붙는 것', '적금 통장'], tier: 'adult' },
-  { c: 'ㄱㅈㅈ', a: ['건강진단', '건강검진'], h: ['병원에서 받아요', '1년에 한 번', '피를 뽑아요'], tier: 'adult' },
-  { c: 'ㄴㅅ', a: ['노쇠'], h: ['나이가 들며 약해지는 것', '어르신 건강', '요즘 연구 주제'], tier: 'adult' },
-  { c: 'ㄷㅂㅈ', a: ['대박'], h: ['아주 잘됐을 때', '반대말은 쪽박', '감탄사로도 써요'], tier: 'adult' },
-  { c: 'ㅇㅎㅇ', a: ['연회'], h: ['모임 자리', '음식을 먹어요', '연말에 많아요'], tier: 'adult' },
-  { c: 'ㅂㅂ', a: ['밥'], h: ['하루 세 번', '쌀로 지어요', '한국인의 힘'], tier: 'kid' }
+  { c: 'ㅈㄷㅊ', a: ['자동차'], h: ['바퀴가 네 개', '운전면허가 필요해요', '주차를 해야 해요'], tier: 'all' },
+  { c: 'ㅇㅅ', a: ['우산'], h: ['비 올 때 써요', '펼쳐서 들어요', '손잡이가 있어요'], tier: 'all' },
+  { c: 'ㅅㄱ', a: ['사과'], h: ['빨간 과일', '하루에 하나면 의사가 필요 없다고 해요', '동그랗고 단단해요'], tier: 'all' },
+  { c: 'ㄹㄸ', a: ['로또'], h: ['번호 여섯 개', '1등이 꿈이에요', '복권이에요'], tier: 'adult' },
+  { c: 'ㅇㄱ', a: ['월급'], h: ['한 달에 한 번', '통장에 들어와요', '회사가 줘요'], tier: 'adult' },
+  { c: 'ㅎㅅ', a: ['회식'], h: ['회사 사람들과', '저녁에 모여요', '술을 마시기도 해요'], tier: 'adult' }
 ];
 
 /* ---------------- 라이어 단어 ---------------- */
@@ -138,71 +144,95 @@ window.LIAR_PAIRS = [
   { a: '사탕', b: '초콜릿' },
   { a: '설날', b: '추석' },
   { a: '바다', b: '산' },
-  { a: '요리', b: '빵 만들기' },
   { a: '고구마', b: '감자' }
 ];
 
 /* ---------------- 그림 주제 ---------------- */
 window.DRAW_PROMPTS = [
   '산타 할아버지', '눈사람', '루돌프', '크리스마스 트리', '선물 상자', '붕어빵',
-  '겨울 강아지', '썰매 타는 사람', '눈 오는 우리 집', '턱시도 입은 고양이', '호떡', '눈싸움'
+  '강아지', '고양이', '자전거', '피자', '아이스크림', '축구공', '우산', '자동차'
 ];
 
-/* ---------------- 노래 목록 (TV에서 검색해 추가 가능) ---------------- */
+/* ---------------- 초근접 사진 퀴즈 (img/zoom/*.jpg · 정답/허용답) ---------------- */
+window.ZOOM_PUZZLES = [
+  { id: 'apple', name: '사과', src: 'img/zoom/apple.jpg', answers: ['사과', 'apple'], focus: [50, 46] },
+  { id: 'banana', name: '바나나', src: 'img/zoom/banana.jpg', answers: ['바나나', 'banana'], focus: [50, 50] },
+  { id: 'strawberry', name: '딸기', src: 'img/zoom/strawberry.jpg', answers: ['딸기', 'strawberry'], focus: [52, 50] },
+  { id: 'watermelon', name: '수박', src: 'img/zoom/watermelon.jpg', answers: ['수박', 'watermelon'], focus: [56, 52] },
+  { id: 'pizza', name: '피자', src: 'img/zoom/pizza.jpg', answers: ['피자', 'pizza'], focus: [50, 50] },
+  { id: 'hamburger', name: '햄버거', src: 'img/zoom/hamburger.jpg', answers: ['햄버거', '버거', 'hamburger'], focus: [50, 50] },
+  { id: 'icecream', name: '아이스크림', src: 'img/zoom/icecream.jpg', answers: ['아이스크림', 'ice cream'], focus: [50, 46] },
+  { id: 'dog', name: '강아지', src: 'img/zoom/dog.jpg', answers: ['강아지', '개', 'dog', 'puppy'], focus: [50, 45] },
+  { id: 'cat', name: '고양이', src: 'img/zoom/cat.jpg', answers: ['고양이', 'cat'], focus: [50, 42] },
+  { id: 'bicycle', name: '자전거', src: 'img/zoom/bicycle.jpg', answers: ['자전거', 'bicycle', 'bike'], focus: [50, 55] },
+  { id: 'umbrella', name: '우산', src: 'img/zoom/umbrella.jpg', answers: ['우산', 'umbrella'], focus: [50, 50] },
+  { id: 'soccer', name: '축구공', src: 'img/zoom/soccer.jpg', answers: ['축구공', '축구', '공', 'soccer ball', 'football'], focus: [50, 50] }
+];
+
+/* ---------------- 노래 목록 ----------------
+   yt: 유튜브 영상 ID (0:00 인트로부터 재생)
+   era: 1990s · 2000s · 2010s · 2020s · pop · carol · kids
+   from: 인트로가 무음/멘트인 곡은 곡이 시작하는 초 (기본 0)
+   모두 실제 재생을 확인한 곡만 넣는다 (tools/yt_check.html 로 검증)
+------------------------------------------------ */
 window.SONGS = [
-  // 최신 K-POP 계열
-  { t: 'Supernova', a: 'aespa', cat: 'kpop' },
-  { t: 'Hype Boy', a: 'NewJeans', cat: 'kpop' },
-  { t: 'Ditto', a: 'NewJeans', cat: 'kpop' },
-  { t: 'Dynamite', a: '방탄소년단', cat: 'kpop' },
-  { t: 'Butter', a: '방탄소년단', cat: 'kpop' },
-  { t: '사건의 지평선', a: '윤하', cat: 'kpop' },
-  { t: '밤편지', a: '아이유', cat: 'kpop' },
-  { t: '좋은 날', a: '아이유', cat: 'kpop' },
-  { t: '에잇', a: '아이유', cat: 'kpop' },
-  { t: '첫 눈', a: 'EXO', cat: 'kpop' },
-  { t: '너의 모든 순간', a: '성시경', cat: 'kpop' },
-  { t: '사랑은 늘 도망가', a: '임영웅', cat: 'kpop' },
-  { t: '이제 나만 믿어요', a: '임영웅', cat: 'kpop' },
-  { t: '손오공', a: '세븐틴', cat: 'kpop' },
-  { t: 'Spicy', a: 'aespa', cat: 'kpop' },
-  // 옛날 가요 / 트로트
-  { t: '아파트', a: '윤수일', cat: 'old' },
-  { t: '김밥', a: '자두', cat: 'old' },
-  { t: '무조건', a: '박상철', cat: 'old' },
-  { t: '내 나이가 어때서', a: '오승근', cat: 'old' },
-  { t: '사랑의 배터리', a: '홍진영', cat: 'old' },
-  { t: '여행을 떠나요', a: '최진영', cat: 'old' },
-  { t: '그대 먼곳에', a: '심수봉', cat: 'old' },
-  { t: '남행열차', a: '김수희', cat: 'old' },
-  { t: '어쩌다 마주친 그대', a: '송골매', cat: 'old' },
-  { t: '젊은 그대', a: '김수철', cat: 'old' },
-  // 동요 / OST
-  { t: '아기상어', a: '핑크퐁', cat: 'kids' },
-  { t: '곰 세 마리', a: '동요', cat: 'kids' },
-  { t: '나비야', a: '동요', cat: 'kids' },
-  { t: '작은 별', a: '동요', cat: 'kids' },
-  { t: '산토끼', a: '동요', cat: 'kids' },
-  { t: 'Let It Go', a: 'Idina Menzel', cat: 'kids' },
-  { t: 'Into the Unknown', a: 'Idina Menzel', cat: 'kids' },
-  { t: 'Try Everything', a: 'Shakira', cat: 'kids' },
-  { t: '뽀로로', a: '뽀로로', cat: 'kids' },
-  { t: '신비아파트', a: '신비', cat: 'kids' },
-  // 캐럴
-  { t: 'All I Want for Christmas Is You', a: 'Mariah Carey', cat: 'carol' },
-  { t: 'Last Christmas', a: 'Wham!', cat: 'carol' },
-  { t: 'Jingle Bell Rock', a: 'Bobby Helms', cat: 'carol' },
-  { t: 'Rudolph the Red-Nosed Reindeer', a: 'Gene Autry', cat: 'carol' },
-  { t: 'White Christmas', a: 'Bing Crosby', cat: 'carol' },
-  { t: 'Santa Claus Is Comin\' to Town', a: 'Bruce Springsteen', cat: 'carol' },
-  { t: 'Feliz Navidad', a: 'José Feliciano', cat: 'carol' },
-  { t: 'Winter Wonderland', a: 'Michael Bublé', cat: 'carol' }
+  // 1990년대 가요
+  { t: '서른 즈음에', a: '김광석', era: '1990s', yt: 'L7lED8RtdAI' },
+  { t: '난 알아요', a: '서태지와 아이들', era: '1990s', yt: 'OEDHEzs5kyk' },
+  { t: '아주 오래된 연인들', a: '015B', era: '1990s', yt: 'S_S0jKvsP50' },
+  { t: '그것만이 내 세상', a: '들국화', era: '1990s', yt: 'Kg3N7EnVRd0' },
+  { t: '내 사랑 내 곁에', a: '김현식', era: '1990s', yt: 'iJ6ThgYyhSs' },
+  // 2000년대 가요
+  { t: 'Gee', a: '소녀시대', era: '2000s', yt: 'U7mPqycQ0tQ' },
+  { t: '거짓말', a: '빅뱅', era: '2000s', yt: '2Cv3phvP8Ro' },
+  { t: '남자를 몰라', a: '버즈', era: '2000s', yt: 'lnoY6MxJGao' },
+  { t: '내 사람', a: 'SG워너비', era: '2000s', yt: 'G5hbOrbfSRY' },
+  { t: 'Tell Me', a: '원더걸스', era: '2000s', yt: '3vVHy0XoIN4' },
+  { t: '사랑했나봐', a: '윤도현', era: '2000s', yt: 'MDNzHG4DDhE' },
+  // 2010년대 가요
+  { t: '좋은 날', a: '아이유', era: '2010s', yt: 'jeqdYqsrsA0' },
+  { t: '강남스타일', a: '싸이', era: '2010s', yt: '9bZkp7q19f0' },
+  { t: '벚꽃 엔딩', a: '버스커버스커', era: '2010s', yt: 'tXV7dfvSefo' },
+  { t: '으르렁', a: 'EXO', era: '2010s', yt: 'I3dezFzsNss' },
+  { t: 'TT', a: '트와이스', era: '2010s', yt: 'ePpPVE-GGJw' },
+  { t: '뱅뱅뱅', a: '빅뱅', era: '2010s', yt: '2ips2mM7Zqw' },
+  // 2020년대 가요
+  { t: 'Hype Boy', a: 'NewJeans', era: '2020s', yt: '11cta61wi0g' },
+  { t: 'Supernova', a: 'aespa', era: '2020s', yt: 'phuiiNCxRMg' },
+  { t: 'LOVE DIVE', a: 'IVE', era: '2020s', yt: 'l-jZOXa7gQY' },
+  { t: 'TOMBOY', a: '(여자)아이들', era: '2020s', yt: 'Jh4QFaPmdss' },
+  { t: 'Dynamite', a: '방탄소년단', era: '2020s', yt: 'gdZLi9oWNZg' },
+  { t: '사랑은 늘 도망가', a: '임영웅', era: '2020s', yt: 'LKQ-18LoFQk' },
+  // 아주 유명한 팝송
+  { t: 'Billie Jean', a: 'Michael Jackson', era: 'pop', yt: 'Zi_XLOBDo_Y' },
+  { t: 'Take On Me', a: 'a-ha', era: 'pop', yt: 'djV11Xbc914' },
+  { t: "Everybody (Backstreet's Back)", a: 'Backstreet Boys', era: 'pop', yt: '6M6samPEMpM' },
+  { t: '...Baby One More Time', a: 'Britney Spears', era: 'pop', yt: 'C-u5WLJ9Yk4' },
+  { t: 'Dancing Queen', a: 'ABBA', era: 'pop', yt: 'xFrGuyw1V8s' },
+  { t: 'Viva La Vida', a: 'Coldplay', era: 'pop', yt: 'dvgZkm1xWPE' },
+  { t: 'Bad Romance', a: 'Lady Gaga', era: 'pop', yt: 'qrO4YZeyl0I' },
+  { t: 'Shape of You', a: 'Ed Sheeran', era: 'pop', yt: 'JGwWNGJdvx8' },
+  { t: 'Uptown Funk', a: 'Mark Ronson ft. Bruno Mars', era: 'pop', yt: 'OPf0YbXqDm0' },
+  { t: 'Blinding Lights', a: 'The Weeknd', era: 'pop', yt: '4NRXx6U8ABQ' },
+  // 크리스마스 캐럴
+  { t: 'All I Want for Christmas Is You', a: 'Mariah Carey', era: 'carol', yt: 'yXQViqx6GMY' },
+  { t: 'Last Christmas', a: 'Wham!', era: 'carol', yt: 'E8gmARGvPlI' },
+  { t: 'Jingle Bell Rock', a: 'Bobby Helms', era: 'carol', yt: 'Qe1Bj7qIang' },
+  { t: 'Rockin’ Around the Christmas Tree', a: 'Brenda Lee', era: 'carol', yt: 'TFsZy9t-qDc' },
+  { t: 'Feliz Navidad', a: 'José Feliciano', era: 'carol', yt: 'N8NcQzMQN_U' },
+  // 동요·OST
+  { t: '아기상어', a: '핑크퐁', era: 'kids', yt: '761ae_KDg_Q' },
+  { t: '곰 세 마리', a: '핑크퐁', era: 'kids', yt: 'L6_y2KvGNts' },
+  { t: 'Let It Go', a: 'Idina Menzel (겨울왕국)', era: 'kids', yt: 'YVVTZgwYwVo' }
 ];
 
-window.SONG_CATS = [
+window.SONG_ERAS = [
   { id: 'all', label: '전체 섞어서' },
-  { id: 'kpop', label: '최신 K-POP' },
-  { id: 'old', label: '옛날 가요·트로트' },
-  { id: 'kids', label: '동요·OST' },
-  { id: 'carol', label: '크리스마스 캐럴' }
+  { id: '1990s', label: '1990년대 가요' },
+  { id: '2000s', label: '2000년대 가요' },
+  { id: '2010s', label: '2010년대 가요' },
+  { id: '2020s', label: '2020년대 최신' },
+  { id: 'pop', label: '유명 팝송' },
+  { id: 'carol', label: '크리스마스 캐럴' },
+  { id: 'kids', label: '동요·OST' }
 ];

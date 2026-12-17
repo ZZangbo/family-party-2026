@@ -127,7 +127,7 @@
   H.after = function (fn, ms) { return setTimeout(fn, ms); };
 
   /* ------------------------------------------------ boot */
-  H.start = function (forceCode) {
+  H.start = function (forceCode, opts) {
     document.body.classList.add('mode-host');
     if (H.net) H.net.destroy();
     H.s = H.newState('');
@@ -135,14 +135,26 @@
       onReady: function (code) {
         H.s.room = code;
         H.ready = true;
+        H.netFail = false;
         H.renderLobby(true);
         offerRestore();
       },
-      onCodeTaken: function () {
+      onCodeTaken: function (code) {
+        // 같은 코드를 다시 잡아본다(이전 탭의 소켓이 아직 살아있는 경우가 대부분).
+        H.codeTries = (H.codeTries || 0) + 1;
+        if (H.codeTries <= 3) {
+          U.toast('방 코드를 다시 준비하는 중… (' + H.codeTries + ')');
+          setTimeout(function () { if (H.net) H.net.start(code); }, 1200 * H.codeTries);
+          return;
+        }
+        H.codeTries = 0;
+        const next = freshCode();
         H.s.room = '';
-        H.start(freshCode());
+        U.toast('이미 쓰는 코드라 새 코드로 시작해요');
+        H.start(next);
       },
       onStatus: function (msg) { U.toast(msg); },
+      onFail: function () { H.netFail = true; H.renderLobby(true); },
       onJoin: function (pid, msg, reply) { onJoin(pid, msg, reply); },
       onLeave: function (pid) {
         const p = H.player(pid);
@@ -155,8 +167,7 @@
   };
 
   function freshCode() {
-    let c = String(1000 + U.rand(9000));
-    return c;
+    return String(1000 + U.rand(9000));
   }
 
   function onJoin(pid, msg, reply) {
@@ -175,6 +186,7 @@
       };
       H.s.players.push(p);
       U.sfx('pop');
+      U.toast(name + ' 입장!', 'ok', 1600);
     } else {
       p.name = name;
       p.avatar = msg.avatar || p.avatar;
@@ -190,7 +202,7 @@
   function onPlayerData(pid, msg) {
     if (!msg || !msg.t) return;
     if (msg.t === 'reaction') { U.sfx('pop'); return; }
-    if (msg.t === 'ping') { H.net.send(pid, { t: 'pong', at: msg.at }); return; }
+    if (msg.t === 'ping') { H.net.send(pid, { t: 'pong', at: msg.at, hostAt: Date.now() }); return; }
     if (msg.t === 'bye') {
       const p = H.player(pid);
       if (p) { p.online = false; H.bump(); }
@@ -216,7 +228,7 @@
       return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team, score: p.score || 0, online: false };
     });
     H.bump();
-    U.toast('이전 점수를 불러왔어요. 참가자는 다시 접속하면 이어집니다.', 'ok', 3200);
+    U.toast('이전 점수를 불러왔어요', 'ok', 2600);
   };
 
   /* ------------------------------------------------ render */
@@ -230,14 +242,13 @@
 
   H.renderLobby = function (force) {
     const sig = H.s.players.map(function (p) { return p.pid + p.team + p.online; }).join(',') +
-      '|' + H.s.room + '|' + H.s.teams.join(',') + '|' + (H.pendingRestore ? 'r' : '');
+      '|' + H.s.room + '|' + H.s.teams.join(',') + '|' + (H.pendingRestore ? 'r' : '') + '|' + (H.netFail ? 'f' : '');
     if (!force && sig === H.lastLobbySig) return;
     H.lastLobbySig = sig;
     const app = document.getElementById('app');
     app.innerHTML = hostBar() + lobbyHtml();
-    bindHostBar(app);
     const url = joinUrl();
-    if (H.s.room) U.qr(U.$('#lobby-qr'), url, 220);
+    if (H.s.room) U.qr(U.$('#lobby-qr'), url, 260);
     U.$$('.team-name-input', app).forEach(function (inp) {
       inp.addEventListener('change', function () {
         const i = Number(inp.dataset.team);
@@ -260,52 +271,44 @@
         '<div class="chips">' + (members.length ? members.map(function (p) {
           const a = U.avatar(p.avatar);
           return '<span class="pchip' + (p.online ? '' : ' off') + '"><span class="av">' + a.emoji + '</span>' + U.esc(p.name) + '</span>';
-        }).join('') : '<span class="empty-hint">아직 없음</span>') + '</div></div>';
+        }).join('') : '<span class="empty-hint">자리 비었음</span>') + '</div></div>';
     }
     const restore = H.pendingRestore
-      ? '<div class="card" style="margin-bottom:14px;border-color:rgba(201,162,39,.5);background:#FFF8E6">' +
-        '<div class="row wrap-row"><strong>이전에 하던 점수가 남아 있어요.</strong><span class="spacer"></span>' +
-        '<button class="btn btn-sm btn-gold" data-act="restore">이어하기</button>' +
-        '<button class="btn btn-sm btn-ghost" data-act="discard">새로 시작</button></div></div>' : '';
+      ? '<div class="card" style="border-color:rgba(201,162,39,.6);background:#FFF7E4">' +
+        '<div class="row wrap-row"><strong style="font-size:var(--t-sub)">이전에 하던 점수가 있어요</strong><span class="spacer"></span>' +
+        '<button class="btn btn-gold btn-lg" data-act="restore">이어하기</button>' +
+        '<button class="btn btn-ghost btn-lg" data-act="discard">새로 시작</button></div></div>' : '';
 
     const netBanner = H.netFail
-      ? '<div class="card" style="margin-bottom:14px;border-color:#C0392B;background:#FDECEA">' +
-        '<div class="row wrap-row"><strong>연결 서버에 접속하지 못했어요.</strong>' +
-        '<span class="small muted">와이파이·방화벽을 확인한 뒤 다시 시도해 주세요.</span><span class="spacer"></span>' +
-        '<button class="btn btn-sm btn-primary" data-act="net-retry">다시 연결</button></div></div>' : '';
+      ? '<div class="card" style="border-color:#C0392B;background:#FDECEA">' +
+        '<div class="row wrap-row"><strong style="font-size:var(--t-sub)">연결 서버에 접속하지 못했어요</strong>' +
+        '<span class="spacer"></span><button class="btn btn-primary btn-lg" data-act="net-retry">다시 연결</button></div></div>' : '';
 
-    return '<div class="wrap wrap-wide">' + netBanner + restore +
+    return '<div class="wrap wrap-wide" style="display:flex;flex-direction:column;gap:var(--gap);flex:1">' + netBanner + restore +
       '<div class="lobby">' +
-        '<div class="card code-card" style="flex-direction:column;align-items:stretch;gap:14px">' +
-          '<div class="row"><div class="code-box"><div class="code-label">방 코드 · ROOM CODE</div>' +
-            '<div class="code-digits">' + (H.s.room || '····') + '</div></div>' +
-            '<div class="qr-box" id="lobby-qr">' + (H.s.room ? '' : '<div style="padding:26px 18px;font-size:13px;color:#6B565B">연결 중…</div>') + '</div></div>' +
+        '<div class="card code-card">' +
+          '<div class="code-label">방 코드</div>' +
+          '<div class="code-digits">' + (H.s.room || '····') + '</div>' +
+          '<div class="qr-box" id="lobby-qr">' + (H.s.room ? '' : '<div style="padding:1em;font-size:var(--t-small);color:#6B565B">연결 중…</div>') + '</div>' +
           '<div class="join-url">' + U.esc(url) + '</div>' +
-          '<div class="row wrap-row">' +
-            '<button class="btn btn-sm" data-act="copy">링크 복사</button>' +
-            '<button class="btn btn-sm" data-act="test-tab">테스트 참가자 열기</button>' +
-            '<span class="spacer"></span><span class="online"><span class="led"></span>' + H.net.count() + '명 접속</span>' +
-          '</div>' +
         '</div>' +
-        '<div class="card">' +
-          '<div class="section-title"><h2>가족 팀 이름 정하기</h2><span class="line"></span></div>' +
+        '<div class="card" style="display:flex;flex-direction:column;gap:var(--gap)">' +
+          '<div class="row"><h2 style="font-size:var(--t-title);color:var(--burgundy)">가족 팀</h2><span class="spacer"></span>' +
+          '<span class="online"><span class="led"></span>' + H.active().length + '명 접속</span></div>' +
           '<div class="team-grid">' + teamsHtml + '</div>' +
-          '<div class="divider"></div>' +
-          '<div class="row wrap-row">' +
-            '<button class="btn btn-gold btn-lg" data-act="go-home">게임 고르기 →</button>' +
-            '<span class="small muted">참가자는 폰에서 이름·캐릭터·팀을 고르고 들어옵니다.</span>' +
-          '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="footnote">TV 화면이 진행자 화면이에요. 노트북을 TV에 연결해 띄우면 가장 편해요. ' +
-        '<span class="kbd">F</span> 전체화면</div>' +
-    '</div>';
+      '<div class="row" style="gap:var(--gap);justify-content:flex-end;padding-bottom:var(--pad)">' +
+        '<span class="small muted">참가자는 폰으로 QR을 찍거나 방 코드를 넣으면 돼요</span>' +
+        '<span class="spacer"></span>' +
+        '<button class="btn btn-gold btn-xl" data-act="go-home">게임 고르기 →</button>' +
+      '</div>' +
+      '</div>';
   }
 
   /* ---------------- home / scoreboard ---------------- */
   H.renderHome = function (app) {
     app.innerHTML = hostBar() + homeHtml();
-    bindHostBar(app);
   };
 
   function homeHtml() {
@@ -318,14 +321,13 @@
         '<span class="gc-desc">' + g.desc + '</span></button>';
     }).join('');
 
-    const max = Math.max(1, ranked.length ? ranked[0].score : 1);
     const lb = ranked.length ? ranked.map(function (p, i) {
       const a = U.avatar(p.avatar);
       const t = Number(p.team) || 1;
       const medal = p.score > 0 && i === 0 ? '🥇' : (p.score > 0 && i === 1 ? '🥈' : (p.score > 0 && i === 2 ? '🥉' : (i + 1)));
       return '<div class="lb-row' + (i === 0 && p.score > 0 ? ' top1' : '') + '">' +
         '<div class="rank">' + medal + '</div>' +
-        '<div style="font-size:18px;text-align:center">' + a.emoji + '</div>' +
+        '<div style="font-size:var(--t-body);text-align:center">' + a.emoji + '</div>' +
         '<div class="nm">' + U.esc(p.name) + '<span class="team-tag" style="background:' + TEAM_COLORS[t - 1] + '">' + U.esc(H.s.teams[t - 1] || (t + '팀')) + '</span>' +
         (p.online ? '' : ' <span class="tiny muted">·오프라인</span>') + '</div>' +
         '<div class="sc">' + U.fmt(p.score) + '</div>' +
@@ -346,14 +348,13 @@
     return '<div class="wrap wrap-wide">' +
       '<div class="home">' +
         '<div>' +
-          '<div class="section-title"><h2>🎮 어떤 게임을 할까요?</h2><span class="line"></span>' +
-          '<span class="pill">참가자 ' + H.active().length + '명</span></div>' +
+          '<div class="section-title"><h2>게임을 고르세요</h2><span class="line"></span>' +
+          '<span class="pill big-pill">참가자 ' + H.active().length + '명</span></div>' +
           '<div class="game-grid">' + cards + '</div>' +
-          '<div class="footnote" style="text-align:left;padding-top:12px">게임은 언제든 바꿀 수 있어요. 점수는 계속 쌓입니다.</div>' +
         '</div>' +
         '<div>' +
           '<div class="board">' +
-            '<div class="board-title">🏆 개인 순위 <span class="tiny muted">(선물 순위)</span></div>' +
+            '<div class="board-title">🏆 개인 순위</div>' +
             '<div class="lb">' + lb + '</div>' +
             '<div class="divider"></div>' +
             '<div class="board-title">🚩 가족팀 합산</div>' +
@@ -368,13 +369,10 @@
     const G = GAMES[H.s.gameId];
     if (!G) { H.s.screen = 'home'; return H.renderHome(document.getElementById('app')); }
     const app = document.getElementById('app');
-    const sig = H.s.gameId + '|' + (H.g && H.g.stage) + '|' + (H.g && H.g.round) + '|' + (H.g && H.g.substage);
     app.innerHTML = hostBar() + '<div class="stage"><div class="tv" id="tv"></div><div class="controlbar" id="bar"></div></div>';
-    bindHostBar(app);
-    H.lastSig = sig;
+    H.lastSig = H.s.gameId + '|' + (H.g && H.g.stage) + '|' + (H.g && H.g.round) + '|' + (H.g && H.g.substage);
     G.tv(H, U.$('#tv'));
     G.controls(H, U.$('#bar'));
-    document.body.classList.remove('no-scroll');
   };
 
   // cheap refresh during a stage (counters, judgement marks…)
@@ -431,13 +429,9 @@
       '<span class="spacer"></span>' +
       '<span class="online"><span class="led"></span>' + H.active().length + '명</span>' +
       '<button class="btn btn-sm" data-act="qr">참가 QR</button>' +
-      (H.s.screen !== 'home' ? '<button class="btn btn-sm btn-gold" data-act="go-home">홈으로 (점수판)</button>' : '') +
+      (H.s.screen !== 'home' ? '<button class="btn btn-sm btn-gold" data-act="go-home">점수판</button>' : '') +
       '<button class="btn btn-sm btn-ghost" data-act="fs" title="전체화면">⛶</button>' +
       '</div>';
-  }
-
-  function bindHostBar() {
-    /* host bar uses global delegation — nothing to rebind */
   }
 
   H.joinUrl = joinUrl;
@@ -449,16 +443,16 @@
   H.showQr = function () {
     const url = joinUrl();
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(43,27,31,.55);backdrop-filter:blur(3px);padding:20px';
-    wrap.innerHTML = '<div class="card" style="text-align:center;max-width:520px;width:100%">' +
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(43,27,31,.6);backdrop-filter:blur(3px);padding:20px';
+    wrap.innerHTML = '<div class="card" style="text-align:center;max-width:640px;width:100%">' +
       '<h2 style="color:var(--burgundy)">폰으로 참가하기</h2>' +
-      '<div class="qr-box" id="qr-big" style="margin:14px auto;width:min(300px,66vw)"></div>' +
-      '<div style="font-family:var(--display);font-size:44px;letter-spacing:.12em;color:var(--burgundy)">' + H.s.room + '</div>' +
-      '<div class="small muted" style="word-break:break-all;margin-top:6px">' + U.esc(url) + '</div>' +
-      '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn btn-ghost" id="qr-close">닫기</button></div>' +
+      '<div class="qr-box" id="qr-big" style="margin:1em auto"></div>' +
+      '<div style="font-family:var(--display);font-size:clamp(48px,9vmin,110px);letter-spacing:.1em;color:var(--burgundy);line-height:1">' + H.s.room + '</div>' +
+      '<div class="small muted" style="word-break:break-all;margin-top:.5em">' + U.esc(url) + '</div>' +
+      '<div class="row" style="justify-content:center;margin-top:1em"><button class="btn btn-lg btn-ghost" id="qr-close">닫기</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
-    U.qr(U.$('#qr-big', wrap), url, 300);
+    U.qr(U.$('#qr-big', wrap), url, 320);
     wrap.addEventListener('click', function (e) { if (e.target === wrap || e.target.id === 'qr-close') wrap.remove(); });
   };
 
@@ -472,13 +466,8 @@
     if (act === 'qr') { H.showQr(); return; }
     if (act === 'fs') { U.fullscreen(); return; }
     if (act === 'copy') {
-      if (!H.s.room) { U.toast('방 코드를 만드는 중이에요. 잠시 후 다시 눌러 주세요'); return; }
-      U.copy(joinUrl());
-      return;
-    }
-    if (act === 'test-tab') {
       if (!H.s.room) { U.toast('방 코드를 만드는 중이에요'); return; }
-      window.open(joinUrl(), '_blank');
+      U.copy(joinUrl());
       return;
     }
     if (act === 'restore') { H.restoreSaved(); return; }
@@ -496,16 +485,6 @@
       if (!p) return;
       H.addScore(pid, act === 'plus' ? 10 : -10);
       U.sfx('tick');
-      H.bump();
-      return;
-    }
-    if (act === 'set-score') {
-      const pid = t.dataset.pid;
-      const p = H.player(pid);
-      if (!p) return;
-      const v = window.prompt(p.name + ' 점수를 입력하세요', p.score);
-      if (v === null) return;
-      H.setScore(pid, v);
       H.bump();
       return;
     }
@@ -532,7 +511,10 @@
   });
 
   H.boot = function () {
-    H.start();
+    // ?host=1&room=8612 처럼 코드를 고정할 수 있다 (TV 북마크용)
+    const params = new URLSearchParams(location.search);
+    const fixed = (params.get('room') || params.get('r') || '').trim();
+    H.start(/^\d{4}$/.test(fixed) ? fixed : null, { fixed: true });
   };
 
   window.HostApp = H;

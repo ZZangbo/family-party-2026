@@ -111,19 +111,24 @@
   /* ------------------------------------------------ connect */
   function connect(name, avatar, team) {
     P.joinInfo = { name: name, avatar: avatar, team: team };
-    P.pid = sessionStorage.getItem('fpj_pid') || ('p' + U.uid(10));
-    sessionStorage.setItem('fpj_pid', P.pid);
+    try { P.pid = localStorage.getItem('fpj_pid') || ('p' + U.uid(10)); localStorage.setItem('fpj_pid', P.pid); }
+    catch (e) { P.pid = P.pid || ('p' + U.uid(10)); }
     P.state = 'connect';
     renderConnect('방에 연결하는 중…');
 
     if (!P.net) {
       P.net = new NET.PlayerNet({
+        joinInfo: function () { return P.joinInfo; },
         onOpen: function () {
-          P.net.joined = true;
+          // join 은 net 이 'hi' 를 받을 때까지 계속 다시 보낸다 (P.net.joinedOk)
           P.net.send({ t: 'join', pid: P.pid, name: P.joinInfo.name, avatar: P.joinInfo.avatar, team: P.joinInfo.team });
           syncClock();
         },
         onData: onHostData,
+        onSearching: function () {
+          if (P.net && P.net.localMode) return;
+          renderConnect('TV 화면의 방 코드를 확인하는 중…');
+        },
         onUnavailable: function () {
           if (P.net && P.net.localMode) return;
           P.state = 'error';
@@ -174,6 +179,7 @@
   function onHostData(msg) {
     if (msg.t === 'hi') {
       P.pid = msg.pid || P.pid;
+      if (P.net && P.net.joinedOk) P.net.joinedOk();
       P.s = msg.s;
       P.me = pickMe();
       P.state = 'play';
@@ -501,7 +507,7 @@
         '<div class="pq">이 사진 속 물건은?</div>' +
         '<div class="pq-sub">지금 ' + g.pct + '%만 보여요. 빨리 맞힐수록 점수가 커요!</div>' +
         '<div class="divider"></div>' +
-        inputAnswer(P, 'zoom-in', '예: 눈사람', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
+        inputAnswer(P, 'zoom-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
     }
   };
 

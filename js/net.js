@@ -141,7 +141,10 @@
         });
         return;
       }
-      if (!entry) return;
+      if (!entry) {
+        // join 이 유실돼도 상태만은 받을 수 있게: pid 를 모르면 무시
+        return;
+      }
       if (self.h.onData) self.h.onData(entry.pid, msg);
     });
 
@@ -213,6 +216,8 @@
     this.bus = null;
     this.hbTimer = null;
     this.lastHeard = 0;
+    this.joinTimer = null;
+    this.waitingSince = 0;
   }
 
   PlayerNet.prototype.start = function (code, pid) {
@@ -234,17 +239,19 @@
       self.bus = new LocalBus(self.code);
       self.bus.on(function (m) {
         if (!m) return;
-        self.lastHeard = Date.now();
         if (m.to !== self.pid && m.to !== '*') return;
+        self.lastHeard = Date.now();
         if (m.t === 'yes') { self._goLocal(); return; }
         if (m.payload && self.h.onData) self.h.onData(m.payload);
       });
     }
-    self.bus.post({ to: 'host', t: 'hello', pid: self.pid });
-    setTimeout(function () {
-      if (!self.alive || self.localMode) return;
+    let tries = 0;
+    const hello = function () {
+      if (!self.alive || self.localMode || tries++ > 4) return;
       self.bus.post({ to: 'host', t: 'hello', pid: self.pid });
-    }, 600);
+      setTimeout(hello, 700);
+    };
+    hello();
   };
 
   PlayerNet.prototype._goLocal = function () {
@@ -259,8 +266,9 @@
     if (self.hbTimer) clearInterval(self.hbTimer);
     self.hbTimer = setInterval(function () {
       if (!self.alive) return;
+      if (!self.localMode) return;
       self.bus.post({ to: 'host', t: 'hb', pid: self.pid });
-      if (Date.now() - self.lastHeard > 12000 && self.h.onClose) self.h.onClose();
+      if (Date.now() - self.lastHeard > 15000 && self.h.onClose) self.h.onClose();
     }, 3000);
   };
 
@@ -272,12 +280,8 @@
         if (self.localMode) return;
         const t = err && err.type;
         if (t === 'peer-unavailable') {
-          if (!self.everConnected) {
-            if (self.h.onUnavailable) self.h.onUnavailable();
-            self.alive = false;
-          } else {
-            self._scheduleReconnect();
-          }
+          // TV 가 아직 방을 열지 않았을 수 있다 → 계속 다시 시도한다
+          self._scheduleReconnect();
         } else if (t === 'network' || t === 'server-error' || t === 'socket-error') {
           self._scheduleReconnect();
         } else if (t === 'unavailable-id') {
@@ -299,38 +303,72 @@
 
   PlayerNet.prototype._connect = function () {
     const self = this;
-    if (!self.alive || self.conn && self.conn.open) return;
+    if (!self.alive) return;
+    if (self.conn && self.conn.open) {
+      self._sendJoin();
+      return;
+    }
     const conn = self.peer.connect(hostIdFor(self.code), { reliable: true, serialization: 'json' });
     self.conn = conn;
     conn.on('open', function () {
       self.retry = 0;
       self.everConnected = true;
+      self.waitingSince = Date.now();
       if (self.h.onOpen) self.h.onOpen();
+      self._sendJoin();
     });
     conn.on('data', function (msg) {
       if (msg && typeof msg === 'object' && self.h.onData) self.h.onData(msg);
     });
     conn.on('close', function () {
       if (!self.alive) return;
+      self.joined = false;
       if (self.h.onClose) self.h.onClose();
       self._scheduleReconnect();
     });
     conn.on('error', function () {});
   };
 
+  /* join 을 확인(hi) 받을 때까지 다시 보낸다 — 첫 join 이 유실되는 경우 대비 */
+  PlayerNet.prototype._sendJoin = function () {
+    const self = this;
+    if (self.joinTimer) { clearInterval(self.joinTimer); self.joinTimer = null; }
+    const info = self.h.joinInfo ? self.h.joinInfo() : null;
+    if (!info) return;
+    const fire = function () {
+      if (!self.alive || self.localMode || self.joined) {
+        if (self.joinTimer) { clearInterval(self.joinTimer); self.joinTimer = null; }
+        return;
+      }
+      if (self.conn && self.conn.open) {
+        try { self.conn.send({ t: 'join', pid: self.pid, name: info.name, avatar: info.avatar, team: info.team }); } catch (e) {}
+      } else if (self.localMode && self.bus) {
+        self.bus.post({ to: 'host', t: 'join', pid: self.pid, name: info.name, avatar: info.avatar, team: info.team });
+      }
+    };
+    fire();
+    self.joinTimer = setInterval(fire, 2500);
+  };
+
+  /* player.js 가 'hi' 를 받으면 호출 */
+  PlayerNet.prototype.joinedOk = function () {
+    this.joined = true;
+    if (this.joinTimer) { clearInterval(this.joinTimer); this.joinTimer = null; }
+  };
+
   PlayerNet.prototype._scheduleReconnect = function () {
     const self = this;
     if (!self.alive || self.retryTimer) return;
     self.retry++;
-    if (self.retry > 25) { if (self.h.onGiveUp) self.h.onGiveUp(); return; }
-    const wait = Math.min(8000, 1200 + self.retry * 600);
+    if (self.retry > 20) { if (self.h.onGiveUp) self.h.onGiveUp(); return; }
+    if (self.retry === 3 && self.h.onSearching) self.h.onSearching();
+    const wait = Math.min(3000, 600 + self.retry * 350);
     self.retryTimer = setTimeout(function () {
       self.retryTimer = null;
       if (!self.alive) return;
-      if (!self.peer) { self.peer = null; self.start(self.code, self.pid); return; }
-      if (self.peer.destroyed) { self.peer = null; self.start(self.code, self.pid); return; }
+      if (!self.peer || self.peer.destroyed) { self.peer = null; self._startPeer(); return; }
       if (self.peer.open) self._connect();
-      else if (self.peer.disconnected) { try { self.peer.reconnect(); } catch (e) { self.start(self.code, self.pid); } }
+      else if (self.peer.disconnected) { try { self.peer.reconnect(); } catch (e) { self.peer = null; self._startPeer(); } }
       else self._scheduleReconnect();
     }, wait);
   };
@@ -354,6 +392,7 @@
     this.alive = false;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.hbTimer) clearInterval(this.hbTimer);
+    if (this.joinTimer) clearInterval(this.joinTimer);
     if (this.localMode && this.bus) this.bus.post({ to: 'host', t: 'bye', pid: this.pid });
     try { this.conn && this.conn.close(); } catch (e) {}
     try { this.peer && this.peer.destroy(); } catch (e) {}
