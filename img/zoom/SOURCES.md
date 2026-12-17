@@ -1,6 +1,6 @@
 # 줌아웃 퀴즈 사진 출처
 
-위키백과 문서의 대표 이미지(위키미디어 공용). 원본을 정사각형으로 잘라 820x820 JPEG 로 저장했습니다.
+위키백과 문서의 대표 이미지(위키미디어 공용). 원본을 정사각형으로 잘라 1400x1400 JPEG 로 저장했습니다.
 
 - `apple.jpg` — Apple (https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Pink_lady_and_cross_section.jpg/1920px-Pink_lady_and_cross_section.jpg)
 - `banana.jpg` — Banana (https://upload.wikimedia.org/wikipedia/commons/d/de/Bananavarieties.jpg)
