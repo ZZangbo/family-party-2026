@@ -143,7 +143,7 @@ h3{font-size:var(--t-sub)}
 .code-label{font-size:var(--t-pill);font-weight:800;color:var(--ink-soft);letter-spacing:.14em}
 .code-digits{font-family:var(--display);font-size:clamp(96px,20vmin,300px);line-height:.95;color:var(--burgundy);letter-spacing:.06em;text-shadow:0 4px 0 #fff}
 .qr-box{background:#fff;border-radius:20px;padding:clamp(6px,1vmin,14px);border:1px solid var(--line);line-height:0;margin:0 auto;width:fit-content}
-.qr-box canvas,.qr-box img{display:block;width:clamp(120px,22vmin,260px);height:auto}
+.qr-box canvas,.qr-box img{display:block;width:clamp(150px,28vmin,330px);height:auto}
 .join-url{font-size:var(--t-tiny);color:var(--ink-soft);word-break:break-all}
 .team-grid{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:1fr 1fr;gap:var(--gap);flex:1;align-content:stretch}
 .team-col{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);padding:clamp(10px,1.6vmin,22px);box-shadow:var(--shadow-sm);min-height:0;display:flex;flex-direction:column;gap:.3em}
