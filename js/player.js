@@ -111,8 +111,11 @@
   /* ------------------------------------------------ connect */
   function connect(name, avatar, team) {
     P.joinInfo = { name: name, avatar: avatar, team: team };
-    try { P.pid = localStorage.getItem('fpj_pid') || ('p' + U.uid(10)); localStorage.setItem('fpj_pid', P.pid); }
-    catch (e) { P.pid = P.pid || ('p' + U.uid(10)); }
+    // 탭(기기)마다 고유한 참가자 id — 같은 기기에서 두 명이 접속해도 섞이지 않는다.
+    var sid = null;
+    try { sid = sessionStorage.getItem('fpj_pid'); } catch (e) { sid = null; }
+    if (!sid) { sid = 'p' + U.uid(10); try { sessionStorage.setItem('fpj_pid', sid); } catch (e) {} }
+    P.pid = sid;
     P.state = 'connect';
     renderConnect('방에 연결하는 중…');
 
