@@ -174,12 +174,12 @@ h3{font-size:var(--t-sub)}
   position:relative;border-radius:var(--r-md);border:1px solid var(--line);background:var(--paper);
   padding:clamp(12px,1.8vmin,26px);cursor:pointer;text-align:left;
   box-shadow:var(--shadow-sm);transition:transform .12s ease,box-shadow .12s ease;
-  display:flex;flex-direction:column;justify-content:center;gap:.25em;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:flex-start;gap:0;overflow:hidden;
   min-height:clamp(120px,17vmin,240px);font-family:var(--font)
 }
 .game-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
 .game-card .gc-emoji{font-size:clamp(36px,6.2vmin,96px);line-height:1}
-.game-card .gc-name{font-family:var(--display);font-size:calc(var(--t-sub) * 1.1);color:var(--ink);line-height:1.12}
+.game-card .gc-name{font-family:var(--display);font-size:calc(var(--t-sub) * 1.1);color:var(--ink);line-height:1.12;margin-top:auto;padding-top:.5em}
 .game-card .gc-desc{font-size:var(--t-small);color:var(--ink-soft);line-height:1.2}
 .game-card .gc-idx{position:absolute;top:.5em;right:.7em;font-size:var(--t-small);font-weight:900;color:rgba(123,34,49,.3)}
 .game-card::after{content:'';position:absolute;inset:0 auto 0 0;width:.35em;background:var(--accent,var(--burgundy))}
