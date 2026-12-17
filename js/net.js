@@ -74,7 +74,12 @@
       self.bus.on(function (m) {
         if (m.to !== 'host') return;
         if (m.t === 'hello') { self.bus.post({ to: m.pid, t: 'yes' }); return; }
-        if (m.t === 'hb') { self.bus.post({ to: m.pid, t: 'hb' }); return; }
+        if (m.t === 'hb') {
+          // TV를 새로고침해 참가 목록을 잃었으면 다시 join 을 요청한다
+          if (!self.local.has(m.pid)) { self.bus.post({ to: m.pid, t: 'rejoin' }); return; }
+          self.bus.post({ to: m.pid, t: 'hb' });
+          return;
+        }
         if (m.t === 'bye') { self.local.delete(m.pid); if (self.h.onLeave) self.h.onLeave(m.pid); return; }
         if (m.t === 'join') {
           self.local.add(m.pid);
@@ -242,6 +247,7 @@
         if (m.to !== self.pid && m.to !== '*') return;
         self.lastHeard = Date.now();
         if (m.t === 'yes') { self._goLocal(); return; }
+        if (m.t === 'rejoin') { self.joined = false; self._sendJoin(); return; }
         if (m.payload && self.h.onData) self.h.onData(m.payload);
       });
     }
@@ -336,7 +342,7 @@
     const info = self.h.joinInfo ? self.h.joinInfo() : null;
     if (!info) return;
     const fire = function () {
-      if (!self.alive || self.localMode || self.joined) {
+      if (!self.alive || self.joined) {
         if (self.joinTimer) { clearInterval(self.joinTimer); self.joinTimer = null; }
         return;
       }

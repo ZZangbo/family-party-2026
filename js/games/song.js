@@ -77,17 +77,6 @@
     const g = H.g;
     if (st === 1) {
       g.audioState = 'playing';
-      // 실제로 재생이 시작된 순간부터 N초를 잰다 (버퍼링 시간 제외)
-      if (g.pendingStop) {
-        const secs = g.pendingStop;
-        g.pendingStop = 0;
-        if (H.snipTimer) clearTimeout(H.snipTimer);
-        H.snipTimer = setTimeout(function () {
-          try { yt.pauseVideo(); } catch (e) {}
-          H.playing = false;
-          H.refresh();
-        }, secs * 1000);
-      }
       H.refresh();
     }
     if (st === 2 || st === 0) { if (g.audioState === 'playing') { g.audioState = 'ready'; H.refresh(); } }
@@ -136,36 +125,47 @@
 
   function stopAudio(H) {
     if (H.snipTimer) { clearTimeout(H.snipTimer); H.snipTimer = null; }
+    if (H.snipPoll) { clearTimeout(H.snipPoll); H.snipPoll = null; }
     H.playing = false;
     if (yt && ytReady) { try { yt.pauseVideo(); } catch (e) {} }
   }
 
-  /* 인트로(0초)부터 secs 초 만큼만 들려준다 */
+  /* 인트로(0초)부터 secs 초 만큼만 들려준다 — 실제 재생 시간으로 정확히 자른다 */
   function playSnip(H, secs) {
     ensurePlayer(function (ok) {
       const g = H.g;
       if (!ok || !g.song) { U.toast('음원을 아직 못 불러왔어요'); return; }
+      const from = g.song.from || 0;
       try {
         yt.pauseVideo();
-        yt.seekTo(g.song.from || 0, true);
+        yt.seekTo(from, true);
         yt.setVolume(100);
         yt.playVideo();
       } catch (e) {}
-      if (H.snipTimer) clearTimeout(H.snipTimer);
+      if (H.snipTimer) { clearTimeout(H.snipTimer); H.snipTimer = null; }
+      if (H.snipPoll) { clearTimeout(H.snipPoll); H.snipPoll = null; }
       H.playing = true;
-      g.pendingStop = secs;
       g.played = (g.played || []).concat([secs]);
-      if (secs >= 30) {
-        // 30초 전체: 곡이 끝나면 멈춘다
-        H.snipTimer = setTimeout(function () {
-          try { yt.pauseVideo(); } catch (e) {}
-          H.playing = false;
-          H.refresh();
-        }, 35000);
-      }
+      const stopNow = function () {
+        if (H.snipPoll) { clearTimeout(H.snipPoll); H.snipPoll = null; }
+        try { yt.pauseVideo(); } catch (e) {}
+        H.playing = false;
+        H.refresh();
+      };
+      const startedAt = Date.now();
+      const poll = function () {
+        if (!H.playing) return;
+        let t = -1;
+        try { t = yt.getCurrentTime(); } catch (e) {}
+        if (t - from >= secs - 0.05) { stopNow(); return; }
+        // 재생 시간이 안 흐르면 3배 시간을 상한으로 둔다
+        if (Date.now() - startedAt > secs * 1000 * 3 + 2000) { stopNow(); return; }
+        H.snipPoll = setTimeout(poll, 80);
+      };
+      H.snipPoll = setTimeout(poll, 120);
       // 자동재생이 막힌 경우를 감지해 안내
       setTimeout(function () {
-        if (!H.playing) return;
+        if (!H.playing || secs < 3) return;
         let st = -1;
         try { st = yt.getPlayerState(); } catch (e) {}
         if (st !== 1 && st !== 3) {
@@ -173,7 +173,7 @@
           const box = document.getElementById('song-hint');
           if (box) box.innerHTML = '<button class="btn btn-gold btn-lg" data-ctl="resume">▶ 소리 켜기 (한 번만)</button>';
         }
-      }, 1200);
+      }, 1500);
       H.refresh();
     });
   }
