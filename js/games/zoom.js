@@ -1,5 +1,8 @@
 /* ============================================================
    game: 🔍 초근접 사진 줌아웃 퀴즈 — 5%에서 시작
+   진행 방식 두 가지
+   · 🔔 스피드 버저 : 먼저 누른 1명이 도전 → TV에서 ⭕/❌ → 정답 시 현재 단계 점수
+   · ⌨️ 선착순 입력 : 정답자 중 제출이 빠른 순으로 1등 100 · 2등 70 · 3등 50 · 나머지 30
    ============================================================ */
 (function () {
   'use strict';
@@ -14,19 +17,47 @@
     { pct: 100, k: 100 }
   ];
   const PTS = [100, 85, 65, 45, 25];
+  const ORDER_PTS = [100, 70, 50];
+  const ORDER_REST = 30;
 
-  function answeredCount(g) { return Object.keys(g.answers || {}).length; }
-  function correctCount(g) {
-    return Object.keys(g.answers || {}).filter(function (pid) { return g.answers[pid].okAt != null; }).length;
-  }
   function check(g, v) {
     const list = (g.puzzle && g.puzzle.answers) || [];
     return U.match(v, list);
   }
+  /* 버저 도전자는 '누른 순간'의 확대 단계로 점수를 정한다 (그 사이 넓혀도 손해 없음) */
+  function buzzPts(g) {
+    const step = g.buzzStep != null ? g.buzzStep : g.step;
+    return PTS[Math.min(PTS.length - 1, step)];
+  }
+  /* 선착순 입력: 정답을 낸 순서(도착 시각)대로 등수 */
+  function correctOrder(g) {
+    return Object.keys(g.answers || {})
+      .filter(function (pid) { return g.answers[pid].okAt != null; })
+      .map(function (pid) { return { pid: pid, at: g.answers[pid].correctAt || g.answers[pid].at || 0 }; })
+      .sort(function (a, b) { return a.at - b.at || a.pid.localeCompare(b.pid); });
+  }
+  function orderPts(rank) {
+    return rank >= 1 && rank <= 3 ? ORDER_PTS[rank - 1] : ORDER_REST;
+  }
+  function rankOf(g, pid) {
+    const list = correctOrder(g);
+    for (let i = 0; i < list.length; i++) if (list[i].pid === pid) return i + 1;
+    return 0;
+  }
   function ptsFor(g, pid) {
+    if (g.mode === 'order') {
+      const r = rankOf(g, pid);
+      return r ? orderPts(r) : 0;
+    }
+    return g.winner && g.winner.pid === pid ? g.winner.pts : 0;
+  }
+  function isCorrect(g, pid) {
+    if (g.mode === 'order') return rankOf(g, pid) > 0;
+    return !!(g.winner && g.winner.pid === pid);
+  }
+  function submitted(g, pid) {
     const a = (g.answers || {})[pid];
-    if (!a || a.okAt == null) return 0;
-    return PTS[Math.min(PTS.length - 1, a.okAt)];
+    return !!(a && a.v);
   }
 
   function newRound(H) {
@@ -36,6 +67,12 @@
     g.step = 0;
     g.revealed = false;
     g.stage = 'play';
+    g.buzzPid = null;
+    g.buzzStep = null;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.winner = null;
+    g.applied = false;
     if (g.round > g.total) { g.stage = 'done'; H.bump(); return; }
     if (g.pending) {
       const p = g.pending;
@@ -67,6 +104,7 @@
     start: function (H) {
       H.g = {
         stage: 'setup',
+        mode: 'buzz',
         round: 0,
         total: 6,
         step: 0,
@@ -74,7 +112,13 @@
         photoAnswer: '',
         answers: {},
         used: [],
-        revealed: false
+        revealed: false,
+        photoMode: false,
+        buzzPid: null,
+        buzzStep: null,
+        locked: {},
+        wrongOrder: [],
+        winner: null
       };
     },
 
@@ -83,23 +127,32 @@
     pub: function (H) {
       const g = H.g;
       const rev = g.stage === 'reveal' || g.stage === 'done';
+      const rows = rev ? H.s.players.map(function (p) {
+        const a = (g.answers || {})[p.pid];
+        return {
+          pid: p.pid, name: p.name, avatar: p.avatar,
+          v: a ? a.v : '', pts: ptsFor(g, p.pid), ok: isCorrect(g, p.pid),
+          rank: g.mode === 'order' ? rankOf(g, p.pid) : (g.winner && g.winner.pid === p.pid ? 1 : 0)
+        };
+      }) : null;
+      if (rows) rows.sort(function (a, b) { return b.pts - a.pts || (a.rank || 99) - (b.rank || 99); });
       return {
         stage: g.stage,
+        mode: g.mode || 'buzz',
         round: g.round,
         total: g.total,
         step: g.step,
         pct: STEPS[Math.min(g.step, STEPS.length - 1)].pct,
+        pts: buzzPts(g),
         subs: Object.keys(g.answers || {}),
-        correct: correctCount(g),
+        okPids: correctOrder(g).map(function (x) { return x.pid; }),
+        correct: correctOrder(g).length,
+        buzzPid: g.buzzPid || null,
+        locked: Object.keys(g.locked || {}),
+        winner: g.winner || null,
         revealed: rev,
         name: rev && g.puzzle ? g.puzzle.name : null,
-        rows: rev ? H.s.players.map(function (p) {
-          const a = (g.answers || {})[p.pid];
-          return {
-            pid: p.pid, name: p.name, avatar: p.avatar,
-            v: a ? a.v : '', pts: ptsFor(g, p.pid), ok: !!(a && a.okAt != null)
-          };
-        }) : null
+        rows: rows
       };
     },
 
@@ -119,10 +172,23 @@
       const g = H.g;
       const live = document.getElementById('zoom-live');
       if (live) {
-        const n = answeredCount(g), c = correctCount(g);
-        live.innerHTML = '<span class="pill big-pill">답한 사람 ' + n + '</span>' +
-          (c ? '<span class="pill ok big-pill">정답자 ' + c + '명!</span>' : '<span class="pill big-pill">아직 정답 없음</span>');
+        const n = Object.keys(g.answers || {}).length;
+        const total = H.active().length || H.s.players.length;
+        if (g.mode === 'order') {
+          live.innerHTML = '<span class="pill big-pill' + (n >= total && total ? ' ok' : '') + '">제출 ' + n + ' / ' + total + '명</span>';
+        } else {
+          live.innerHTML = '<span class="pill big-pill">참가자 ' + total + '명</span>';
+        }
       }
+      const banner = document.getElementById('zoom-buzz');
+      if (banner) banner.innerHTML = buzzBanner(H);
+      const rightBtn = document.querySelector('[data-ctl="right"]');
+      if (rightBtn) {
+        rightBtn.textContent = '⭕ 정답 (+' + buzzPts(g) + '점)';
+        rightBtn.disabled = !g.buzzPid;
+      }
+      const wrongBtn = document.querySelector('[data-ctl="wrong"]');
+      if (wrongBtn) wrongBtn.disabled = !g.buzzPid;
     },
 
     controls: function (H, bar) {
@@ -147,13 +213,27 @@
           '<button class="btn btn-primary btn-xl" data-ctl="apply">점수 적용 → 다음 사진</button>';
         return;
       }
+      if (g.mode === 'order') {
+        bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button><span class="spacer"></span>' +
+          '<button class="btn btn-lg" data-ctl="step"' + (g.step >= STEPS.length - 1 ? ' disabled' : '') + '>조금 더 넓게 →</button>' +
+          '<button class="btn btn-forest btn-xl" data-ctl="reveal">정답 공개</button>';
+        return;
+      }
       bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button><span class="spacer"></span>' +
         '<button class="btn btn-lg" data-ctl="step"' + (g.step >= STEPS.length - 1 ? ' disabled' : '') + '>조금 더 넓게 →</button>' +
-        '<button class="btn btn-forest btn-xl" data-ctl="reveal">정답 공개</button>';
+        '<button class="btn btn-forest btn-xl" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + buzzPts(g) + '점)</button>' +
+        '<button class="btn btn-xl" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다음 사람)</button>' +
+        '<button class="btn btn-lg btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
     ctl: function (H, act, t, ev) {
       const g = H.g;
+      if (act === 'mode') {
+        g.mode = t.dataset.mode === 'order' ? 'order' : 'buzz';
+        U.sfx('pop');
+        H.bump();
+        return;
+      }
       if (act === 'startMix') {
         g.round = 0;
         g.used = [];
@@ -161,15 +241,20 @@
         return;
       }
       if (act === 'step') { nextStep(H); return; }
+      if (act === 'right') { judge(H, true); return; }
+      if (act === 'wrong') { judge(H, false); return; }
       if (act === 'reveal') { g.stage = 'reveal'; H.bump(); U.sfx('ding'); return; }
       if (act === 'apply') {
         let n = 0;
-        Object.keys(g.answers || {}).forEach(function (pid) {
-          const p = ptsFor(g, pid);
-          if (p) { H.addScore(pid, p); n++; }
-        });
+        if (!g.applied) {
+          H.s.players.forEach(function (p) {
+            const pts = ptsFor(g, p.pid);
+            if (pts) { H.addScore(p.pid, pts); n++; }
+          });
+        }
+        g.applied = false;
         if (n) U.toast(n + '명에게 점수를 줬어요', 'ok');
-        if (g.mode === 'photo') { g.stage = 'setup'; g.puzzle = null; H.bump(); return; }
+        if (g.photoMode) { g.photoMode = false; g.stage = 'setup'; g.puzzle = null; H.bump(); return; }
         newRound(H);
         return;
       }
@@ -190,7 +275,8 @@
         g.puzzle.answers = ans.split(/[,/]/).map(function (s) { return s.trim(); }).filter(Boolean);
         if (!g.puzzle.answers.length) { U.toast('정답을 입력해 주세요'); return; }
         g.puzzle.name = g.puzzle.answers[0];
-        g.mode = 'photo';
+        g.photoMode = true;
+        g.mode = 'buzz';
         g.total = 1; g.round = 0;
         newRound(H);
         return;
@@ -199,21 +285,62 @@
 
     onData: function (H, pid, msg) {
       const g = H.g;
-      if (msg.t === 'ans' && g.stage === 'play') {
+      if (!H.player(pid)) return;
+      if (msg.t === 'buzz' && g.stage === 'play' && g.mode !== 'order') {
+        if (g.winner || g.buzzPid) return;
+        if (g.locked && g.locked[pid]) return;
+        g.buzzPid = pid;
+        g.buzzStep = g.step;
+        U.sfx('buzz');
+        H.bump();
+        return;
+      }
+      if (msg.t === 'ans' && g.stage === 'play' && g.mode === 'order') {
         const v = String(msg.v || '').trim().slice(0, 50);
         if (!v) return;
         const prev = g.answers[pid];
+        if (prev && prev.okAt != null) return;   // 이미 정답 — 등수는 처음 맞힌 순간으로 정해진다
         const ok = check(g, v);
         g.answers[pid] = {
           v: v,
           step: g.step,
-          okAt: prev && prev.okAt != null ? prev.okAt : (ok ? g.step : null)
+          at: Date.now(),
+          okAt: ok ? g.step : null,
+          correctAt: ok ? Date.now() : null
         };
         if (ok) U.sfx('correct'); else U.sfx('tick');
         H.bumpOnly();
       }
     }
   };
+
+  /* 버저: 정답이면 현재 단계 점수 → 바로 정답 공개 / 오답이면 다음 사람에게 */
+  function judge(H, right) {
+    const g = H.g;
+    const pid = g.buzzPid;
+    if (!pid) { U.toast('아직 버저를 누른 사람이 없어요', 'warn'); return; }
+    if (right) {
+      const pts = buzzPts(g);
+      g.winner = { pid: pid, pts: pts };
+      g.applied = true;          // 점수는 이미 줬다 — '점수 적용'에서 또 주지 않는다
+      H.addScore(pid, pts);
+      g.stage = 'reveal';
+      H.lastSig = '';
+      U.sfx('correct');
+      const p = H.player(pid);
+      if (p) U.toast(p.name + ' 정답! +' + pts + '점', 'ok', 2400);
+      H.bump();
+      return;
+    }
+    g.locked[pid] = true;
+    g.wrongOrder = (g.wrongOrder || []).concat([pid]);
+    g.buzzPid = null;
+    g.buzzStep = null;
+    const p = H.player(pid);
+    U.sfx('wrong');
+    if (p) U.toast(p.name + ' 오답! 다음 사람 도전~', 'warn', 2200);
+    H.bump();
+  }
 
   /* ---------------- photo upload (진행자만) ---------------- */
   function pickPhoto(H) {
@@ -242,7 +369,7 @@
             answers: [],
             focus: [50, 50]
           };
-          H.g.mode = 'photo';
+          H.g.mode = 'buzz';
           H.g.stage = 'photoSetup';
           H.bump();
         };
@@ -262,6 +389,35 @@
     return "background-image:url('" + g.puzzle.src + "');" +
       'background-size:' + k + '% ' + k + '%;' +
       'background-position:' + f[0] + '% ' + f[1] + '%;';
+  }
+
+  function buzzBanner(H) {
+    const g = H.g;
+    if (g.winner) {
+      const p = H.player(g.winner.pid);
+      const a = U.avatar(p && p.avatar);
+      return '<div class="buzz-live won"><span class="bz-emoji">' + a.emoji + '</span>' +
+        '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 정답!</span>' +
+        '<span class="bz-pts">+' + g.winner.pts + '점</span></div>';
+    }
+    if (g.buzzPid) {
+      const p = H.player(g.buzzPid);
+      const a = U.avatar(p && p.avatar);
+      return '<div class="buzz-live"><span class="bz-emoji">🔔</span>' +
+        '<span class="bz-avatar">' + a.emoji + '</span>' +
+        '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>';
+    }
+    const n = (g.wrongOrder || []).length;
+    return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
+      (n ? '<div class="tv-sub">' + n + '명은 이번 사진에서 아웃</div>' : '') + '</div>';
+  }
+
+  function modeTabs(g) {
+    const buzz = g.mode !== 'order';
+    return '<div class="mode-field"><label>진행 방식</label><div class="mode-pick">' +
+      '<button class="mode-opt' + (buzz ? ' sel' : '') + '" data-ctl="mode" data-mode="buzz">🔔 스피드 버저</button>' +
+      '<button class="mode-opt' + (!buzz ? ' sel' : '') + '" data-ctl="mode" data-mode="order">⌨️ 선착순 입력</button>' +
+      '</div></div>';
   }
 
   function tvSetup(H, el) {
@@ -284,7 +440,12 @@
       STEPS.map(function (s, i) {
         return '<span class="pill big-pill' + (i === 0 ? ' gold' : '') + '">' + s.pct + '%' + (i === 0 ? ' · 100점' : '') + '</span>';
       }).join('') + '</div>' +
-      '<div class="tv-sub" style="font-size:var(--t-small)">사진은 과일·음식·동물 같은 익숙한 것들이 무작위로 나와요</div>';
+      modeTabs(g) +
+      '<div class="tv-sub" style="font-size:var(--t-small)">' +
+      (g.mode === 'order'
+        ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
+        : '가장 먼저 버저를 누른 한 명이 도전해요') +
+      '<br>사진은 과일·음식·동물 같은 익숙한 것들이 무작위로 나와요</div>';
   }
 
   function tvPlay(H, el) {
@@ -294,9 +455,11 @@
     }).join('');
     el.innerHTML =
       '<div class="row" style="gap:.6em;justify-content:center"><span class="pill gold big-pill">' + g.round + ' / ' + g.total + ' 문제</span>' +
-      '<span class="pill big-pill">지금 ' + STEPS[g.step].pct + '%</span></div>' +
+      '<span class="pill big-pill">지금 ' + STEPS[g.step].pct + '%</span>' +
+      '<span class="pill big-pill">' + (g.mode === 'order' ? '⌨️ 선착순 입력' : '🔔 스피드 버저') + '</span></div>' +
       '<div class="zoom-vp"><div class="zoomer" style="' + zoomStyle(g) + '"></div>' +
       '<div class="zoom-badge">' + STEPS[g.step].pct + '%</div></div>' +
+      '<div id="zoom-buzz"></div>' +
       '<div class="stage-dots">' + dots + '</div>' +
       '<div id="zoom-live" class="stat-row"></div>';
     G.zoom.refresh(H);
@@ -304,24 +467,41 @@
 
   function tvReveal(H, el) {
     const g = H.g;
-    const cards = H.s.players.slice().sort(function (a, b) { return ptsFor(g, b.pid) - ptsFor(g, a.pid); })
-      .map(function (p) {
-        const a = (g.answers || {})[p.pid];
-        const pts = ptsFor(g, p.pid);
-        const av = U.avatar(p.avatar);
-        return '<div class="ans-card ' + (pts > 0 ? 'ok' : 'no') + '">' +
-          '<span style="font-size:1.2em">' + av.emoji + '</span>' +
-          '<div style="flex:1"><div class="who">' + U.esc(p.name) + '</div>' +
-          '<div class="val">' + (a ? U.esc(a.v) : '<span class="muted">(제출 없음)</span>') + '</div></div>' +
-          '<div class="mark">' + (pts ? '✅' : (a ? '❌' : '·')) + '</div>' +
-          '<div class="edithint">' + (pts ? '+' + pts : '') + '</div></div>';
-      }).join('');
+    const rows = H.s.players.slice().sort(function (a, b) {
+      const pa = ptsFor(g, a.pid), pb = ptsFor(g, b.pid);
+      return pb - pa;
+    });
+    const cards = rows.map(function (p) {
+      const a = (g.answers || {})[p.pid];
+      const pts = ptsFor(g, p.pid);
+      const av = U.avatar(p.avatar);
+      const rank = g.mode === 'order' ? rankOf(g, p.pid) : (g.winner && g.winner.pid === p.pid ? 1 : 0);
+      const badge = g.mode === 'order'
+        ? (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '')
+        : (rank === 1 ? '🔔' : '');
+      const badgeText = g.mode === 'order' ? rank + '등' : '정답';
+      const label = a && a.v ? U.esc(a.v)
+        : (g.mode === 'order' ? '<span class="muted">(제출 없음)</span>'
+          : (pts ? '<span class="muted">버저로 정답</span>' : '<span class="muted">—</span>'));
+      return '<div class="ans-card ' + (pts > 0 ? 'ok' : 'no') + '">' +
+        '<span style="font-size:1.2em">' + av.emoji + '</span>' +
+        '<div style="flex:1"><div class="who">' + U.esc(p.name) + '</div>' +
+        '<div class="val">' + label + '</div></div>' +
+        (badge ? '<div class="rank-badge">' + badge + '<span>' + badgeText + '</span></div>' : '') +
+        '<div class="mark">' + (pts ? '✅' : ((a && a.v) ? '❌' : '·')) + '</div>' +
+        '<div class="edithint">' + (pts ? '+' + pts : '') + '</div></div>';
+    }).join('');
+    const winner = g.mode === 'order' ? correctOrder(g)[0] : null;
+    const winP = winner ? H.player(winner.pid) : null;
     el.innerHTML =
       '<div class="row" style="justify-content:center;gap:1em;align-items:center;flex-wrap:wrap">' +
-      '<div class="zoom-vp" style="width:min(34vh,320px)"><div class="zoomer" style="background-image:url(\'' +
+      '<div class="zoom-vp" style="width:min(30vh,280px)"><div class="zoomer" style="background-image:url(\'' +
       g.puzzle.src + '\');background-size:cover;background-position:center"></div></div>' +
       '<div><div class="small" style="letter-spacing:.2em;color:var(--ink-soft);font-weight:900">정답</div>' +
-      '<div class="tv-answer">' + U.esc(g.puzzle ? g.puzzle.name : '') + '</div></div></div>' +
+      '<div class="tv-answer">' + U.esc(g.puzzle ? g.puzzle.name : '') + '</div>' +
+      (winP ? '<div class="tv-sub" style="margin-top:.2em">🥇 ' + U.esc(winP.name) + ' +' + ptsFor(g, winP.pid) + '점</div>' : '') +
+      (g.winner ? '<div class="tv-sub" style="margin-top:.2em">🔔 ' + U.esc((H.player(g.winner.pid) || {}).name || '') + ' +' + g.winner.pts + '점</div>' : '') +
+      '</div></div>' +
       '<div class="ans-grid">' + cards + '</div>';
   }
 })();

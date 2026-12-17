@@ -381,6 +381,47 @@
     return (P.sent && P.sent.game === game && P.sent.round === round) ? P.sent.v : '';
   }
 
+  /* ---------- 🔔 스피드 버저 (세 게임 공통) ---------- */
+  function pidName(P, pid) {
+    const p = (P.s.players || []).find(function (x) { return x.pid === pid; });
+    return p ? p.name : '참가자';
+  }
+  function pidAv(P, pid) {
+    const p = (P.s.players || []).find(function (x) { return x.pid === pid; });
+    return U.avatar(p && p.avatar).emoji;
+  }
+  function buzzBody(P, g, me, cfg) {
+    cfg = cfg || {};
+    if (g.winner) {
+      if (g.winner.pid === me.pid) {
+        return '<div class="center"><div class="bz-big">🔔</div><div class="bz-title">정답!</div>' +
+          '<div class="pill ok big-pill">+' + g.winner.pts + '점</div></div>';
+      }
+      return '<div class="center"><div class="bz-big">' + pidAv(P, g.winner.pid) + '</div>' +
+        '<div class="bz-title">' + U.esc(pidName(P, g.winner.pid)) + ' 정답!</div>' +
+        '<div class="small muted">다음 문제를 기다려요</div></div>';
+    }
+    if ((g.locked || []).indexOf(me.pid) >= 0) {
+      return '<div class="center"><div class="bz-big">😅</div><div class="bz-title">이번엔 아웃</div>' +
+        '<div class="small muted">' + U.esc(cfg.out || '다음 문제에서 다시 도전!') + '</div></div>';
+    }
+    if (g.buzzPid) {
+      return '<div class="center"><div class="bz-big">' + pidAv(P, g.buzzPid) + '</div>' +
+        '<div class="bz-title">' + U.esc(pidName(P, g.buzzPid)) + ' 도전!</div>' +
+        '<div class="small muted">TV에서 정답을 판정해요</div>' +
+        '<button class="buzz-btn lock" disabled><span>🔒 잠김</span></button></div>';
+    }
+    return '<div class="pq">' + U.esc(cfg.title || '정답을 아세요?') + '</div>' +
+      '<div class="pq-sub">' + (cfg.sub || '먼저 누른 한 명만 도전해요') + '</div>' +
+      '<button class="buzz-btn" data-pl="buzz"><span>🔔 정답!</span></button>' +
+      '<div class="small muted center">' + U.esc(cfg.foot || '버저가 울리면 TV 소리가 잠깐 멈춰요') + '</div>';
+  }
+  function rankPill(pts, rank) {
+    if (!pts) return '<div class="pill hot big-pill">아쉬워요!</div>';
+    const medal = rank === 1 ? '🥇 1등 · ' : rank === 2 ? '🥈 2등 · ' : rank === 3 ? '🥉 3등 · ' : '';
+    return '<div class="pill ok big-pill">' + medal + '+' + pts + '점</div>';
+  }
+
   // delegate player actions
   document.addEventListener('click', function (e) {
     const t = e.target.closest('[data-pl]');
@@ -411,7 +452,7 @@
       P.net.send({ t: 'buzz' });
       U.sfx('buzz');
       t.disabled = true;
-      t.textContent = '눌렀어요!';
+      t.innerHTML = '눌렀어요!';
       return;
     }
     if (act === 'stop') {
@@ -446,40 +487,34 @@
      🎵 노래
      ============================================================ */
   VIEWS.song = {
-    pkey: function (P, g) { return g.stage; },
+    pkey: function (P, g) {
+      return [g.stage, g.buzzPid || '-', (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
+        g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-'].join(':');
+    },
     ph: function (P, g, me) {
       if (g.stage === 'setup') return waitingCard('진행자가 곡을 고르는 중…');
       if (g.stage === 'done') return '<div class="player-card center"><div style="font-size:44px">🎉</div><div style="font-weight:900;font-size:20px">노래 퀴즈 끝!</div></div>';
 
       if (g.stage === 'reveal') {
         const mine = (g.rows || []).find(r => r.pid === me.pid) || {};
+        const won = g.winner && g.winner.pid === me.pid;
         return '<div class="player-card center">' +
           '<div class="small muted">정답</div>' +
           '<div class="pq" style="font-size:clamp(24px,7vw,34px)">' + U.esc(g.song ? g.song.t : '') + '</div>' +
           '<div class="small muted" style="margin-top:4px">' + U.esc(g.song ? g.song.a : '') + '</div>' +
           '<div class="divider"></div>' +
-          '<div class="small muted">내가 쓴 답</div>' +
-          '<div style="font-size:20px;font-weight:900;margin:4px 0">' + (mine.v ? U.esc(mine.v) : '(없음)') + '</div>' +
-          '<div class="pill ' + (mine.pts >= 100 ? 'ok' : mine.pts > 0 ? 'gold' : 'hot') + ' big-pill">' +
-          (mine.pts ? '+' + mine.pts + '점' : '아쉬워요!') + '</div></div>';
+          (won ? '<div class="bz-title">🔔 내가 정답!</div><div class="pill ok big-pill" style="margin-top:6px">+' + g.winner.pts + '점</div>'
+            : mine.wrong ? '<div class="pill hot big-pill">아쉬워요, 오답이었어요</div>'
+              : g.winner ? '<div class="small muted">다른 사람이 먼저 맞혔어요</div>'
+                : '<div class="small muted">이번 곡은 아무도 못 맞혔어요</div>') +
+          '</div>';
       }
 
-      const mine = (g.rows || []).find(r => r.pid === me.pid);
-      const mineV = (P.sent && P.sent.game === 'song' && P.sent.round === g.round) ? P.sent.v : (mine ? mine.v : '');
-      const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
-      if (done) {
-        return '<div class="player-card center"><div class="small muted">내가 쓴 답</div>' +
-          '<div style="font-family:var(--display);font-size:28px;color:var(--burgundy);margin:6px 0">' + U.esc(mineV) + '</div>' +
-          '<button class="btn btn-sm btn-ghost" data-pl="edit">다시 쓰기</button>' +
-          '<div class="small muted" style="margin-top:10px">TV에서 정답을 공개할 때까지 기다려요</div></div>' +
-          '<div class="pstatus"><span class="pill">제출 <span data-live="subs">' + g.subs.length + ' / ' + P.s.players.length + '명</span></span></div>';
-      }
-      return '<div class="player-card">' +
-        '<div class="pq">이 노래는?</div>' +
-        '<div class="pq-sub">전주를 듣고 제목을 적어 주세요.<br>가수만 맞혀도 절반 점수!</div>' +
-        '<div class="divider"></div>' +
-        inputAnswer(P, 'song-in', '노래 제목 (예: 밤편지)', '제출하기', lastSent(P, 'song', g.round)) +
-        '<div class="small muted center" style="margin-top:8px">여러 번 제출할 수 있어요. 마지막 답으로 채점!</div></div>';
+      return '<div class="player-card">' + buzzBody(P, g, me, {
+        title: '이 노래는?',
+        sub: '아는 노래면 바로 누르세요!<br>먼저 누른 한 명만 도전해요',
+        foot: '버저가 울리면 TV 소리가 잠깐 멈춰요'
+      }) + '</div>';
     }
   };
 
@@ -487,7 +522,12 @@
      🔍 줌아웃
      ============================================================ */
   VIEWS.zoom = {
-    pkey: function (P, g) { return g.stage + (g.revealed ? 'r' : ''); },
+    pkey: function (P, g) {
+      return [g.stage, g.mode || 'buzz', g.buzzPid || '-', (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
+        (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
+        g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-',
+        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-'].join(':');
+    },
     ph: function (P, g, me) {
       if (g.stage === 'setup' || g.stage === 'photoSetup') return waitingCard('진행자가 사진을 고르는 중…');
       if (g.stage === 'done') return '<div class="player-card center"><div style="font-size:44px">🖼️</div><div style="font-weight:900;font-size:20px">끝!</div></div>';
@@ -498,19 +538,28 @@
           '<div class="pq">' + U.esc(g.name || '') + '</div><div class="divider"></div>' +
           '<div class="small muted">내 답</div>' +
           '<div style="font-size:20px;font-weight:900;margin:4px 0">' + (mine.v ? U.esc(mine.v) : '(없음)') + '</div>' +
-          '<div class="pill ' + (mine.pts ? 'ok' : 'hot') + ' big-pill">' + (mine.pts ? '+' + mine.pts + '점' : '아쉬워요!') + '</div></div>';
+          rankPill(mine.pts, mine.rank) + '</div>';
       }
-      const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
-      if (done) {
-        return '<div class="player-card center"><div style="font-size:34px">✅</div>' +
-          '<div style="font-weight:900;margin-top:4px">답을 냈어요</div>' +
-          '<button class="btn btn-sm btn-ghost" style="margin-top:10px" data-pl="edit">다시 쓰기</button></div>';
+      if (g.mode === 'order') {
+        if ((g.okPids || []).indexOf(me.pid) >= 0) {
+          return '<div class="player-card center"><div class="bz-big">✅</div>' +
+            '<div class="bz-title">정답!</div><div class="small muted">제출이 빠를수록 높은 점수 · 등수를 기다려요</div></div>';
+        }
+        const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
+        if (done) {
+          return submittedCard(P, '답을 냈어요', '진행자가 정답을 공개하면 등수가 나와요');
+        }
+        return '<div class="player-card">' +
+          '<div class="pq">이 사진 속 물건은?</div>' +
+          '<div class="pq-sub">지금 ' + g.pct + '%만 보여요. 빨리 맞힐수록 높은 등수!<br>1등 100 · 2등 70 · 3등 50점</div>' +
+          '<div class="divider"></div>' +
+          inputAnswer(P, 'zoom-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
       }
-      return '<div class="player-card">' +
-        '<div class="pq">이 사진 속 물건은?</div>' +
-        '<div class="pq-sub">지금 ' + g.pct + '%만 보여요. 빨리 맞힐수록 점수가 커요!</div>' +
-        '<div class="divider"></div>' +
-        inputAnswer(P, 'zoom-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
+      return '<div class="player-card">' + buzzBody(P, g, me, {
+        title: '이 사진 속 물건은?',
+        sub: '지금 ' + g.pct + '%만 보여요. 먼저 누른 한 명만 도전!',
+        foot: '정답이면 지금 단계 점수 ' + (g.pts || 100) + '점'
+      }) + '</div>';
     }
   };
 
@@ -567,7 +616,13 @@
      🔤 초성
      ============================================================ */
   VIEWS.chosung = {
-    pkey: function (P, g) { return g.stage + ':' + g.hintStage; },
+    pkey: function (P, g) {
+      return [g.stage, g.mode || 'buzz', g.hintStage, g.buzzPid || '-',
+        (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
+        (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
+        g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-',
+        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-'].join(':');
+    },
     ph: function (P, g, me) {
       if (g.stage === 'setup') return waitingCard('진행자가 문제를 고르는 중…');
       if (g.stage === 'done') return '<div class="player-card center"><div style="font-size:44px">🔤</div><div style="font-weight:900;font-size:20px">끝!</div></div>';
@@ -577,27 +632,40 @@
           '<div class="pq">' + U.esc(g.answer || '') + '</div><div class="divider"></div>' +
           '<div class="small muted">내 답</div>' +
           '<div style="font-size:20px;font-weight:900;margin:4px 0">' + (mine.v ? U.esc(mine.v) : '(없음)') + '</div>' +
-          '<div class="pill ' + (mine.pts ? 'ok' : 'hot') + ' big-pill">' + (mine.pts ? '+' + mine.pts + '점' : '아쉬워요!') + '</div></div>';
+          rankPill(mine.pts, mine.rank) + '</div>';
       }
-      const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
       const hintBox = g.hints.length
         ? '<div style="margin-top:10px">' + g.hints.map(function (h) {
           return '<div class="pill" style="width:100%;justify-content:flex-start;margin-bottom:6px;white-space:normal;text-align:left">💡 ' + U.esc(h) + '</div>';
         }).join('') + '</div>'
         : '';
-      if (done) {
-        return '<div class="player-card center"><div style="font-family:var(--display);font-size:46px;color:var(--burgundy);letter-spacing:.12em">' + U.esc(g.choseong) + '</div>' +
-          hintBox +
-          '<div class="divider"></div><div style="font-size:34px">✅</div><div style="font-weight:900">제출했어요</div>' +
-          '<button class="btn btn-sm btn-ghost" style="margin-top:10px" data-pl="edit">다시 쓰기</button></div>';
+      const choseongBox = '<div class="center" style="font-family:var(--display);font-size:clamp(38px,12vw,54px);color:var(--burgundy);letter-spacing:.14em">' + U.esc(g.choseong) + '</div>';
+
+      if (g.mode === 'order') {
+        if ((g.okPids || []).indexOf(me.pid) >= 0) {
+          return '<div class="player-card center">' + choseongBox + hintBox +
+            '<div class="divider"></div><div class="bz-big">✅</div><div class="bz-title">정답!</div>' +
+            '<div class="small muted">제출이 빠를수록 높은 점수 · 등수를 기다려요</div></div>';
+        }
+        const done = g.subs.indexOf(me.pid) >= 0 && !P.editMode;
+        if (done) {
+          return '<div class="player-card center">' + choseongBox + hintBox +
+            '<div class="divider"></div><div style="font-size:34px">✅</div><div style="font-weight:900">제출했어요</div>' +
+            '<button class="btn btn-sm btn-ghost" style="margin-top:10px" data-pl="edit">다시 쓰기</button></div>';
+        }
+        return '<div class="player-card">' + choseongBox + hintBox +
+          '<div class="divider"></div>' +
+          inputAnswer(P, 'cs-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'chosung', g.round)) +
+          '<div class="small muted center" style="margin-top:8px">정답자 중 빨리 낸 순서로 1등 100 · 2등 70 · 3등 50점</div>' +
+          '</div>';
       }
-      return '<div class="player-card">' +
-        '<div class="center" style="font-family:var(--display);font-size:clamp(38px,12vw,54px);color:var(--burgundy);letter-spacing:.14em">' + U.esc(g.choseong) + '</div>' +
-        hintBox +
+      return '<div class="player-card">' + choseongBox + hintBox +
         '<div class="divider"></div>' +
-        inputAnswer(P, 'cs-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'chosung', g.round)) +
-        '<div class="small muted center" style="margin-top:8px">힌트 ' + g.hintStage + '개 사용 · 지금 맞히면 ' + [100, 70, 50, 30][Math.min(3, g.hintStage)] + '점</div>' +
-        '</div>';
+        buzzBody(P, g, me, {
+          title: '정답을 아세요?',
+          sub: '먼저 누른 한 명만 도전해요',
+          foot: '버저 정답이면 지금 ' + (g.pts || 100) + '점 (힌트를 들을수록 점수가 줄어요)'
+        }) + '</div>';
     }
   };
 

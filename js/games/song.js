@@ -1,5 +1,9 @@
 /* ============================================================
-   game: 🎵 노래 맞추기 — 유튜브로 '인트로 0초'부터 재생
+   game: 🎵 노래 맞추기 — 인트로를 듣고 '스피드 버저'
+   · 폰에는 큰 [🔔 정답!] 버튼만 (텍스트 입력 없음)
+   · 가장 먼저 누른 1명이 도전자 → TV에서 ⭕/❌ 판정
+   · 버저가 울리면 재생을 멈춰 말소리가 들리게 한다
+   · 점수: 들은 길이 [1초 150 · 3초 120 · 5초 100 · 10초 70 · 30초 50], 안 들었으면 100
    ============================================================ */
 (function () {
   'use strict';
@@ -7,6 +11,19 @@
   const M = window.GAMES_META.find(g => g.id === 'song');
 
   const SNIPS = [1, 3, 5, 10, 30];
+  const SONG_PTS = [[1, 150], [3, 120], [5, 100], [10, 70], [30, 50]];
+  const DEFAULT_PTS = 100;
+
+  /* 이번 라운드에 들려준 가장 긴 구간으로 점수를 정한다 */
+  function ptsFor(g) {
+    const list = (g.played || []).slice().sort(function (a, b) { return b - a; });
+    const secs = list[0] || 0;
+    if (!secs) return DEFAULT_PTS;
+    for (let i = 0; i < SONG_PTS.length; i++) {
+      if (secs <= SONG_PTS[i][0]) return SONG_PTS[i][1];
+    }
+    return SONG_PTS[SONG_PTS.length - 1][1];
+  }
 
   /* ------------------------------------------------------------
      유튜브 IFrame Player (TV 소리만 사용, 화면에는 안 보이게)
@@ -145,6 +162,7 @@
       if (H.snipTimer) { clearTimeout(H.snipTimer); H.snipTimer = null; }
       if (H.snipPoll) { clearTimeout(H.snipPoll); H.snipPoll = null; }
       H.playing = true;
+      g.audioState = 'playing';
       g.played = (g.played || []).concat([secs]);
       const stopNow = function () {
         if (H.snipPoll) { clearTimeout(H.snipPoll); H.snipPoll = null; }
@@ -174,34 +192,13 @@
           if (box) box.innerHTML = '<button class="btn btn-gold btn-lg" data-ctl="resume">▶ 소리 켜기 (한 번만)</button>';
         }
       }, 1500);
-      H.refresh();
+      H.bump();      // ⭕ 버튼의 점수 표시를 새로 계산한다
     });
   }
 
   /* ---------------- helpers ---------------- */
-  function subCount(g) { return Object.keys(g.answers || {}).length; }
-
-  function scoreOf(H, pid) {
-    const p = H.player(pid);
-    const ans = (H.g.answers || {})[pid];
-    if (!p || !ans) return 0;
-    const j = (H.g.judged || {})[pid];
-    if (j === 'none') return 0;
-    if (j === 'artist') return 50;
-    if (j === 'title') return 100;
-    if (U.match(ans.v, H.g.song && H.g.song.t)) return 100;
-    if (U.match(ans.v, H.g.song && H.g.song.a)) return 50;
-    return 0;
-  }
-  function judgedKind(H, pid) {
-    const ans = (H.g.answers || {})[pid];
-    if (!ans) return 'none';
-    const j = (H.g.judged || {})[pid];
-    if (j) return j;
-    if (U.match(ans.v, H.g.song && H.g.song.t)) return 'title';
-    if (U.match(ans.v, H.g.song && H.g.song.a)) return 'artist';
-    return 'none';
-  }
+  function lockedOf(g) { return Object.keys(g.locked || {}); }
+  function winnerOf(g) { return g.winner || null; }
 
   function pool(H) {
     const era = H.g.era || 'all';
@@ -218,17 +215,22 @@
     return g.queue.shift() || null;
   }
 
-  function nextSong(H) {
-    const g = H.g;
-    g.round++;
-    g.answers = {};
-    g.judged = {};
+  function resetRound(g) {
+    g.buzzPid = null;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.winner = null;
     g.played = [];
     g.revealed = false;
     g.song = null;
     g.audioState = 'loading';
+  }
+
+  function nextSong(H) {
+    const g = H.g;
+    g.round++;
+    resetRound(g);
     stopAudio(H);
-    g.pendingStop = 0;
     if (g.round > g.total) { g.stage = 'done'; H.bump(); return; }
     const s = dequeue(H);
     if (!s) { g.stage = 'done'; H.bump(); return; }
@@ -237,6 +239,48 @@
     H.lastSig = '';
     H.bump();
     cueVideo(H, s.yt);
+  }
+
+  /* 버저를 누른 1명만 도전자로 (나머지 버저는 잠김) */
+  function onBuzz(H, pid) {
+    const g = H.g;
+    if (g.stage !== 'play') return;
+    if (!H.player(pid)) return;
+    if (g.winner || g.buzzPid) return;          // 이미 도전자 있음
+    if (g.locked && g.locked[pid]) return;      // 이번 곡에서 이미 틀린 사람
+    g.buzzPid = pid;
+    g.buzzAt = Date.now();
+    stopAudio(H);            // 말소리가 들리도록 재생을 멈춘다
+    U.sfx('buzz');
+    H.bump();
+  }
+
+  function judge(H, right) {
+    const g = H.g;
+    const pid = g.buzzPid;
+    if (!pid) { U.toast('아직 버저를 누른 사람이 없어요', 'warn'); return; }
+    if (right) {
+      const pts = ptsFor(g);
+      g.winner = { pid: pid, pts: pts };
+      H.addScore(pid, pts);
+      stopAudio(H);
+      g.stage = 'reveal';
+      g.audioState = 'ready';
+      H.lastSig = '';
+      U.sfx('correct');
+      const p = H.player(pid);
+      if (p) U.toast(p.name + ' 정답! +' + pts + '점', 'ok', 2400);
+      H.bump();
+      return;
+    }
+    // 오답 — 이번 곡은 아웃, 다른 사람에게 기회
+    g.locked[pid] = true;
+    g.wrongOrder = (g.wrongOrder || []).concat([pid]);
+    g.buzzPid = null;
+    const p = H.player(pid);
+    U.sfx('wrong');
+    if (p) U.toast(p.name + ' 오답! 다른 사람 도전~', 'warn', 2200);
+    H.bump();
   }
 
   /* ---------------- game object ---------------- */
@@ -252,12 +296,14 @@
         era: 'all',
         queue: [],
         song: null,
-        answers: {},
-        judged: {},
         played: [],
         revealed: false,
         audioState: 'idle',
-        badYt: []
+        badYt: [],
+        buzzPid: null,
+        locked: {},
+        wrongOrder: [],
+        winner: null
       };
       loadApi();
     },
@@ -274,16 +320,19 @@
         era: g.era,
         audioState: g.audioState,
         played: g.played || [],
-        subs: Object.keys(g.answers || {}),
+        pts: ptsFor(g),
+        buzzPid: g.buzzPid || null,
+        locked: lockedOf(g),
+        wrong: (g.wrongOrder || []).slice(),
+        winner: winnerOf(g),
         revealed: rev,
         song: rev ? { t: g.song && g.song.t, a: g.song && g.song.a } : null,
         rows: rev ? H.s.players.map(function (p) {
-          const ans = (g.answers || {})[p.pid];
-          const kind = ans ? judgedKind(H, p.pid) : 'none';
           return {
             pid: p.pid, name: p.name, avatar: p.avatar, team: p.team,
-            v: ans ? ans.v : '', kind: kind,
-            pts: ans ? scoreOf(H, p.pid) : 0
+            pts: g.winner && g.winner.pid === p.pid ? g.winner.pts : 0,
+            won: !!(g.winner && g.winner.pid === p.pid),
+            wrong: !!(g.locked && g.locked[p.pid])
           };
         }) : null
       };
@@ -302,10 +351,15 @@
       const g = H.g;
       const live = document.getElementById('song-live');
       if (live) {
-        const n = subCount(g);
+        const wrong = (g.wrongOrder || []).map(function (pid) {
+          const p = H.player(pid);
+          return p ? '<span class="pill hot">😅 ' + U.esc(p.name) + '</span>' : '';
+        }).join('');
         const total = H.active().length || H.s.players.length;
-        live.innerHTML = '<span class="pill big-pill' + (n >= total && total > 0 ? ' ok' : '') + '">제출 ' + n + ' / ' + total + '명</span>';
+        live.innerHTML = '<span class="pill big-pill">참가자 ' + total + '명</span>' + wrong;
       }
+      const banner = document.getElementById('song-buzz');
+      if (banner) banner.innerHTML = buzzBanner(H);
       const st = document.getElementById('song-audio');
       if (st) {
         const s = g.audioState;
@@ -322,6 +376,13 @@
           b.disabled = g.audioState === 'loading' || g.audioState === 'error';
         });
       }
+      const rightBtn = document.querySelector('[data-ctl="right"]');
+      if (rightBtn) {
+        rightBtn.textContent = '⭕ 정답 (+' + ptsFor(g) + '점)';
+        rightBtn.disabled = !g.buzzPid;
+      }
+      const wrongBtn = document.querySelector('[data-ctl="wrong"]');
+      if (wrongBtn) wrongBtn.disabled = !g.buzzPid;
     },
 
     controls: function (H, bar) {
@@ -338,12 +399,14 @@
       if (g.stage === 'reveal') {
         bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
           '<button class="btn btn-lg" data-ctl="play-again">다시 듣기</button><span class="spacer"></span>' +
-          '<button class="btn btn-primary btn-xl" data-ctl="apply">점수 적용 → 다음 곡</button>';
+          '<button class="btn btn-primary btn-xl" data-ctl="apply">다음 곡 →</button>';
         return;
       }
       bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
         '<button class="btn btn-lg" data-ctl="skip">다른 곡</button><span class="spacer"></span>' +
-        '<button class="btn btn-forest btn-xl" data-ctl="reveal">정답 공개</button>';
+        '<button class="btn btn-forest btn-xl" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + ptsFor(g) + '점)</button>' +
+        '<button class="btn btn-xl" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다시 기회)</button>' +
+        '<button class="btn btn-lg btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
     ctl: function (H, act, t) {
@@ -351,7 +414,7 @@
       if (act === 'era') {
         g.era = t.dataset.era;
         g.queue = [];
-        H.lastSig = '';
+        g.lastSig = '';
         H.bump();
         return;
       }
@@ -359,34 +422,17 @@
       if (act === 'snip') { playSnip(H, Number(t.dataset.sec)); return; }
       if (act === 'resume') { try { yt.playVideo(); } catch (e) {} return; }
       if (act === 'skip') { nextSong(H); return; }
+      if (act === 'right') { judge(H, true); return; }
+      if (act === 'wrong') { judge(H, false); return; }
       if (act === 'reveal') {
         stopAudio(H);
         g.stage = 'reveal';
         g.audioState = 'ready';
-        g.judged = {};
         H.lastSig = '';
         H.bump(); U.sfx('ding');
         return;
       }
-      if (act === 'judge') {
-        const pid = t.dataset.pid;
-        const order = ['title', 'artist', 'none'];
-        const cur = judgedKind(H, pid);
-        const idx = order.indexOf(cur === 'none' ? 'none' : cur);
-        g.judged[pid] = order[(idx + 1) % 3];
-        H.bump(); U.sfx('tick');
-        return;
-      }
-      if (act === 'apply') {
-        let n = 0;
-        Object.keys(g.answers || {}).forEach(function (pid) {
-          const pts = scoreOf(H, pid);
-          if (pts) { H.addScore(pid, pts); n++; }
-        });
-        if (n) U.toast(n + '명에게 점수를 줬어요', 'ok');
-        nextSong(H);
-        return;
-      }
+      if (act === 'apply') { nextSong(H); return; }
       if (act === 'play-again') {
         if (g.played && g.played.length) playSnip(H, g.played[g.played.length - 1]);
         else playSnip(H, 5);
@@ -395,18 +441,33 @@
     },
 
     onData: function (H, pid, msg) {
-      const g = H.g;
-      if (msg.t === 'ans' && g.stage === 'play') {
-        const v = String(msg.v || '').slice(0, 60);
-        if (!v.trim()) return;
-        g.answers[pid] = { v: v, at: Date.now() };
-        U.sfx('tick');
-        H.bumpOnly();
-      }
+      if (msg.t === 'buzz') onBuzz(H, pid);
     }
   };
 
   /* ---------------- TV views ---------------- */
+  function buzzBanner(H) {
+    const g = H.g;
+    if (g.winner) {
+      const p = H.player(g.winner.pid);
+      const a = U.avatar(p && p.avatar);
+      return '<div class="buzz-live won"><span class="bz-emoji">' + a.emoji + '</span>' +
+        '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 정답!</span>' +
+        '<span class="bz-pts">+' + g.winner.pts + '점</span></div>';
+    }
+    if (g.buzzPid) {
+      const p = H.player(g.buzzPid);
+      const a = U.avatar(p && p.avatar);
+      return '<div class="buzz-live"><span class="bz-emoji">🔔</span>' +
+        '<span class="bz-avatar">' + a.emoji + '</span>' +
+        '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>' +
+        '<div class="tv-sub">TV 진행자가 ⭕ 정답 / ❌ 오답을 눌러 주세요</div>';
+    }
+    const n = (g.wrongOrder || []).length;
+    return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
+      (n ? '<div class="tv-sub">' + n + '명은 이번 곡에서 아웃 — 남은 사람에게 기회!</div>' : '') + '</div>';
+  }
+
   function tvSetup(H, el) {
     const g = H.g;
     const eras = (window.SONG_ERAS || []).map(function (c) {
@@ -416,7 +477,8 @@
     }).join('');
     el.innerHTML =
       '<div class="tv-title">🎵 노래 맞추기</div>' +
-      '<div class="tv-sub">전주 <b>1초</b>부터 들려줘요. 다 같이 듣고 폰에 제목을 적어요.</div>' +
+      '<div class="tv-sub">전주 <b>1초</b>부터 들려줘요. 아는 노래가 나오면 폰의 <b>🔔 버저</b>를 누르세요!<br>' +
+      '가장 먼저 누른 한 명만 도전하고, 들은 길이가 짧을수록 점수가 커요 (1초 150 · 30초 50)</div>' +
       '<div class="row wrap-row" style="justify-content:center;gap:.6em;max-width:1100px">' + eras + '</div>' +
       '<div class="tv-sub" style="font-size:var(--t-small);color:var(--ink-soft)">게임을 시작하면 유명 가요·팝송·캐럴 중에서 골라 나와요</div>';
   }
@@ -431,6 +493,7 @@
       '<span id="song-audio"></span></div>' +
       '<div class="wave" id="song-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
       '<div class="tv-title">이 노래는?</div>' +
+      '<div id="song-buzz"></div>' +
       '<div class="row wrap-row" style="justify-content:center;gap:.6em" id="song-snips">' + snips + '</div>' +
       '<div id="song-hint" class="stat-row"></div>' +
       '<div id="song-live" class="stat-row"></div>';
@@ -439,26 +502,26 @@
 
   function tvReveal(H, el) {
     const g = H.g;
-    const rows = H.s.players.slice().sort(function (a, b) { return scoreOf(H, b.pid) - scoreOf(H, a.pid); });
-    const cards = rows.map(function (p) {
-      const ans = (g.answers || {})[p.pid];
-      const pts = ans ? scoreOf(H, p.pid) : 0;
-      const a = U.avatar(p.avatar);
-      return '<div class="ans-card ' + (pts > 0 ? 'ok' : 'no') + '" data-ctl="judge" data-pid="' + p.pid + '">' +
-        '<span style="font-size:1.2em">' + a.emoji + '</span>' +
-        '<div style="flex:1"><div class="who">' + U.esc(p.name) + '</div>' +
-        '<div class="val">' + (ans ? U.esc(ans.v) : '<span class="muted">(제출 없음)</span>') + '</div></div>' +
-        '<div class="mark">' + (pts >= 100 ? '✅' : pts > 0 ? '🟡' : (ans ? '❌' : '·')) + '</div>' +
-        '<div class="edithint">' + (pts ? '+' + pts : '') + '</div>' +
-        '</div>';
+    const w = g.winner;
+    const wp = w ? H.player(w.pid) : null;
+    const wAvatar = U.avatar(wp && wp.avatar);
+    const winBox = w
+      ? '<div class="buzz-live won"><span class="bz-emoji">' + wAvatar.emoji + '</span>' +
+        '<span class="bz-name">' + U.esc(wp ? wp.name : '') + ' 정답!</span>' +
+        '<span class="bz-pts">+' + w.pts + '점</span></div>'
+      : '<div class="buzz-wait">이번 곡은 아무도 못 맞혔어요</div>';
+    const out = (g.wrongOrder || []).map(function (pid) {
+      const p = H.player(pid);
+      return p ? '<span class="pill hot big-pill">😅 ' + U.esc(p.name) + ' 오답</span>' : '';
     }).join('');
     el.innerHTML =
-      '<div class="row" style="justify-content:center;gap:.8em;align-items:center">' +
+      '<div class="row" style="justify-content:center;gap:1.4em;align-items:center;flex-wrap:wrap">' +
       '<div><div class="small" style="letter-spacing:.2em;color:var(--ink-soft);font-weight:900">정답</div>' +
       '<div class="tv-answer">' + U.esc(g.song ? g.song.t : '') + '</div>' +
       '<div class="tv-sub" style="margin-top:.2em">' + U.esc(g.song ? g.song.a : '') + '</div></div></div>' +
-      '<div class="tv-sub" style="font-size:var(--t-small)">답을 누르면 정답 인정이 바뀝니다 (제목 100 · 가수 50)</div>' +
-      '<div class="ans-grid">' + cards + '</div>';
+      winBox +
+      (out ? '<div class="stat-row">' + out + '</div>' : '') +
+      '<div class="tv-sub" style="font-size:var(--t-small)">점수는 이미 반영됐어요 · 아래 <b>다음 곡 →</b> 을 누르세요</div>';
   }
 
   function tvDone(H, el) {
@@ -471,6 +534,7 @@
     state: function () { try { return yt ? yt.getPlayerState() : -99; } catch (e) { return -98; } },
     time: function () { try { return yt ? yt.getCurrentTime() : -1; } catch (e) { return -1; } },
     video: function () { return currentVideo; },
-    ready: function () { return ytReady; }
+    ready: function () { return ytReady; },
+    pts: function () { return curHost && curHost.g ? ptsFor(curHost.g) : 0; }
   };
 })();
