@@ -155,17 +155,17 @@ window.DRAW_PROMPTS = [
 
 /* ---------------- 초근접 사진 퀴즈 (img/zoom/*.jpg · 정답/허용답) ---------------- */
 window.ZOOM_PUZZLES = [
-  { id: 'apple', name: '사과', src: 'img/zoom/apple.jpg', answers: ['사과', 'apple'], focus: [50, 46] },
-  { id: 'banana', name: '바나나', src: 'img/zoom/banana.jpg', answers: ['바나나', 'banana'], focus: [50, 50] },
-  { id: 'strawberry', name: '딸기', src: 'img/zoom/strawberry.jpg', answers: ['딸기', 'strawberry'], focus: [52, 50] },
-  { id: 'watermelon', name: '수박', src: 'img/zoom/watermelon.jpg', answers: ['수박', 'watermelon'], focus: [56, 52] },
+  { id: 'apple', name: '사과', src: 'img/zoom/apple.jpg', answers: ['사과', 'apple'], focus: [50, 45] },
+  { id: 'banana', name: '바나나', src: 'img/zoom/banana.jpg', answers: ['바나나', 'banana'], focus: [55, 35] },
+  { id: 'strawberry', name: '딸기', src: 'img/zoom/strawberry.jpg', answers: ['딸기', 'strawberry'], focus: [50, 50] },
+  { id: 'watermelon', name: '수박', src: 'img/zoom/watermelon.jpg', answers: ['수박', 'watermelon'], focus: [50, 40] },
   { id: 'pizza', name: '피자', src: 'img/zoom/pizza.jpg', answers: ['피자', 'pizza'], focus: [50, 50] },
   { id: 'hamburger', name: '햄버거', src: 'img/zoom/hamburger.jpg', answers: ['햄버거', '버거', 'hamburger'], focus: [50, 50] },
-  { id: 'icecream', name: '아이스크림', src: 'img/zoom/icecream.jpg', answers: ['아이스크림', 'ice cream'], focus: [50, 46] },
+  { id: 'icecream', name: '아이스크림', src: 'img/zoom/icecream.jpg', answers: ['아이스크림', 'ice cream'], focus: [50, 40] },
   { id: 'dog', name: '강아지', src: 'img/zoom/dog.jpg', answers: ['강아지', '개', 'dog', 'puppy'], focus: [50, 45] },
-  { id: 'cat', name: '고양이', src: 'img/zoom/cat.jpg', answers: ['고양이', 'cat'], focus: [50, 42] },
-  { id: 'bicycle', name: '자전거', src: 'img/zoom/bicycle.jpg', answers: ['자전거', 'bicycle', 'bike'], focus: [50, 55] },
-  { id: 'umbrella', name: '우산', src: 'img/zoom/umbrella.jpg', answers: ['우산', 'umbrella'], focus: [50, 50] },
+  { id: 'cat', name: '고양이', src: 'img/zoom/cat.jpg', answers: ['고양이', 'cat'], focus: [60, 70] },
+  { id: 'bicycle', name: '자전거', src: 'img/zoom/bicycle.jpg', answers: ['자전거', 'bicycle', 'bike'], focus: [45, 60] },
+  { id: 'carrot', name: '당근', src: 'img/zoom/carrot.jpg', answers: ['당근', 'carrot'], focus: [50, 45] },
   { id: 'soccer', name: '축구공', src: 'img/zoom/soccer.jpg', answers: ['축구공', '축구', '공', 'soccer ball', 'football'], focus: [50, 50] }
 ];
 
