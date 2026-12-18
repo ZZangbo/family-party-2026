@@ -9,6 +9,7 @@
   const params = new URLSearchParams(location.search);
   const room = (params.get('room') || params.get('r') || '').trim();
   const wantHost = params.get('host') === '1';
+  const wantMc = params.get('mc') === '1';
   const wantPlay = params.get('play') === '1';
 
   function landing() {
@@ -43,7 +44,10 @@
     });
   }
 
-  if (wantHost) {
+  if (wantMc) {
+    document.title = '🎤 진행자(MC) · 연말 네 가족 게임쇼';
+    McApp.boot(room);
+  } else if (wantHost) {
     document.title = '진행자 · 연말 네 가족 게임쇼';
     HostApp.boot();
   } else if (wantPlay && !room) {

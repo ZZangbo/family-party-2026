@@ -115,6 +115,29 @@
       };
     },
 
+    mcSecret: function (H) {
+      const g = H.g;
+      const nameOf = function (pid) { const p = H.player(pid) || {}; return { pid: pid, name: p.name || '?', avatar: p.avatar || 'bear' }; };
+      return {
+        civilWord: g.civilWord || '',
+        liarWord: g.liarWord || '',
+        wordMode: g.wordMode,
+        roles: g.roles ? JSON.parse(JSON.stringify(g.roles)) : null,
+        order: (g.order || []).map(nameOf),
+        liars: g.roles ? Object.keys(g.roles).filter(function (pid) { return g.roles[pid].isLiar; }).map(function (pid) {
+          const p = H.player(pid) || {};
+          return { pid: pid, name: p.name || '?', avatar: p.avatar || 'bear' };
+        }) : [],
+        votes: Object.keys(g.votes || {}).map(function (pid) {
+          const p = H.player(pid) || {};
+          const tp = H.player(g.votes[pid]) || {};
+          return { pid: pid, name: p.name || '?', target: g.votes[pid], targetName: tp.name || '?' };
+        }),
+        endsAt: g.endsAt,
+        minutes: g.minutes
+      };
+    },
+
     onJoin: function (H, pid) {
       if (H.g && H.g.roles && H.g.stage !== 'setup' && H.g.stage !== 'result') sendWord(H, pid);
     },
@@ -200,17 +223,18 @@
         '<button class="btn btn-primary btn-lg" data-ctl="apply">점수 적용 → 다음 판</button>';
     },
 
-    ctl: function (H, act) {
+    ctl: function (H, act, t) {
       const g = H.g;
       if (act === 'begin') {
-        const n = document.querySelector('[data-ctl="liarCount"]');
-        if (n) g.liarCount = Number(n.value);
-        const m = document.querySelector('[data-ctl="liarMin"]');
-        if (m) g.minutes = Number(m.value);
-        const wm = document.querySelector('[data-ctl="liarWord"]');
-        if (wm) g.wordMode = wm.value;
-        const tot = document.querySelector('[data-ctl="liarTotal"]');
-        if (tot) g.total = Number(tot.value);
+        const ds = (t && t.dataset) || {};
+        if (ds.liarCount != null && ds.liarCount !== '') g.liarCount = Number(ds.liarCount);
+        else { const n = document.querySelector('[data-ctl="liarCount"]'); if (n) g.liarCount = Number(n.value); }
+        if (ds.liarMin != null && ds.liarMin !== '') g.minutes = Number(ds.liarMin);
+        else { const m = document.querySelector('[data-ctl="liarMin"]'); if (m) g.minutes = Number(m.value); }
+        if (ds.liarWord != null && ds.liarWord !== '') g.wordMode = ds.liarWord;
+        else { const wm = document.querySelector('[data-ctl="liarWord"]'); if (wm) g.wordMode = wm.value; }
+        if (ds.liarTotal != null && ds.liarTotal !== '') g.total = Number(ds.liarTotal);
+        else { const tot = document.querySelector('[data-ctl="liarTotal"]'); if (tot) g.total = Number(tot.value); }
         g.round = 1;
         if (!assign(H)) return;
         H.lastSig = '';

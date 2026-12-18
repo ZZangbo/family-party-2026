@@ -39,6 +39,11 @@
     },
     leave: function () { H.clearTimer(); },
 
+    restore: function (H) {
+      const g = H.g;
+      if (g && (g.stage === 'count' || g.stage === 'run')) g.stage = 'result';
+    },
+
     pub: function (H) {
       const g = H.g;
       return {
@@ -53,6 +58,17 @@
           const p = H.player(r.pid) || { name: '?', avatar: 'bear' };
           return { pid: r.pid, name: p.name, avatar: p.avatar, ms: r.ms, pts: ptsFor(H, r.pid) };
         }) : null
+      };
+    },
+
+    mcSecret: function (H) {
+      const g = H.g;
+      return {
+        ranked: ranked(H).map(function (r) {
+          const p = H.player(r.pid) || {};
+          return { pid: r.pid, name: p.name || '?', avatar: p.avatar || 'bear', ms: r.ms, pts: ptsFor(H, r.pid) };
+        }),
+        taps: Object.assign({}, g.taps || {})
       };
     },
 
@@ -115,11 +131,12 @@
         startBtn();
     },
 
-    ctl: function (H, act) {
+    ctl: function (H, act, t) {
       const g = H.g;
       if (act === 'begin') {
-        const tot = document.querySelector('[data-ctl="swTotal"]');
-        if (tot) g.total = Number(tot.value);
+        const ds = (t && t.dataset) || {};
+        if (ds.total != null && ds.total !== '') g.total = Number(ds.total);
+        else { const tot = document.querySelector('[data-ctl="swTotal"]'); if (tot) g.total = Number(tot.value); }
         g.round = 0;
         nextRound(H);
         return;

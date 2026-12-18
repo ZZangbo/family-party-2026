@@ -773,7 +773,10 @@
      🎨 그림
      ============================================================ */
   VIEWS.drawing = {
-    pkey: function (P, g) { return g.stage + ':' + (g.subs.indexOf(P.pid) >= 0 ? 1 : 0); },
+    pkey: function (P, g) {
+      return g.stage + ':' + (g.subs.indexOf(P.pid) >= 0 ? 1 : 0) +
+        ':' + ((g.votedSubs || []).indexOf(P.pid) >= 0 ? 'V' : '-');
+    },
     ph: function (P, g, me) {
       if (g.stage === 'setup') return waitingCard('진행자가 준비 중이에요');
       if (g.stage === 'done') return '<div class="player-card center"><div style="font-size:44px">🎨</div><div style="font-weight:900;font-size:20px">끝!</div></div>';
@@ -799,7 +802,7 @@
           '<button class="btn btn-primary btn-block btn-lg" style="margin-top:8px" id="draw-send">제출하기</button></div>';
       }
       if (g.stage === 'gallery' || g.stage === 'vote') {
-        const voted = g.subs.indexOf(me.pid) >= 0;
+        const voted = (g.stage === 'vote' ? (g.votedSubs || []) : g.subs).indexOf(me.pid) >= 0;
         const candidates = P.s.players.filter(function (p) { return g.subs.indexOf(p.pid) >= 0 && p.pid !== me.pid; });
         if (g.stage === 'vote' && !voted) {
           if (!candidates.length) {

@@ -346,10 +346,12 @@
         if (self.joinTimer) { clearInterval(self.joinTimer); self.joinTimer = null; }
         return;
       }
+      const join = { t: 'join', pid: self.pid, name: info.name, avatar: info.avatar, team: info.team };
+      if (info.role) join.role = info.role;
       if (self.conn && self.conn.open) {
-        try { self.conn.send({ t: 'join', pid: self.pid, name: info.name, avatar: info.avatar, team: info.team }); } catch (e) {}
+        try { self.conn.send(join); } catch (e) {}
       } else if (self.localMode && self.bus) {
-        self.bus.post({ to: 'host', t: 'join', pid: self.pid, name: info.name, avatar: info.avatar, team: info.team });
+        self.bus.post(Object.assign({ to: 'host' }, join));
       }
     };
     fire();
@@ -382,7 +384,9 @@
   PlayerNet.prototype.send = function (obj) {
     if (this.localMode && this.bus) {
       if (obj && obj.t === 'join') {
-        this.bus.post({ to: 'host', t: 'join', pid: this.pid, name: obj.name, avatar: obj.avatar, team: obj.team });
+        const j = { to: 'host', t: 'join', pid: this.pid, name: obj.name, avatar: obj.avatar, team: obj.team };
+        if (obj.role) j.role = obj.role;
+        this.bus.post(j);
       } else {
         this.bus.post({ to: 'host', pid: this.pid, payload: obj });
       }

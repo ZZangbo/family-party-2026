@@ -129,6 +129,26 @@
       };
     },
 
+    mcSecret: function (H) {
+      const g = H.g;
+      const rows = Object.keys(g.answers || {}).map(function (pid) {
+        const a = g.answers[pid];
+        const p = H.player(pid) || {};
+        return { pid: pid, name: p.name || '?', avatar: p.avatar || 'bear', v: a.v, ok: !!a.ok, hintStage: a.hintStage, at: a.at, correctAt: a.correctAt || 0 };
+      }).sort(function (x, y) {
+        return (x.ok ? 0 : 1) - (y.ok ? 0 : 1) || ((x.correctAt || 1e15) - (y.correctAt || 1e15)) || (x.at - y.at);
+      });
+      return {
+        answer: g.q ? g.q.a[0] : null,
+        answersAll: g.q ? g.q.a.slice() : [],
+        hintsAll: g.q ? g.q.h.slice() : [],
+        choseong: g.q ? g.q.c : '',
+        answerRows: rows,
+        wrong: (g.wrongOrder || []).slice(),
+        applied: !!g.applied
+      };
+    },
+
     tv: function (H, el) {
       const g = H.g;
       if (g.stage === 'setup') return tvSetup(H, el);
@@ -202,10 +222,11 @@
         return;
       }
       if (act === 'begin') {
-        const tier = document.querySelector('[data-ctl="csTier"]');
-        if (tier) g.tier = tier.value;
-        const tot = document.querySelector('[data-ctl="csTotal"]');
-        if (tot) g.total = Number(tot.value);
+        const ds = (t && t.dataset) || {};
+        if (ds.tier != null && ds.tier !== '') g.tier = ds.tier;
+        else { const tier = document.querySelector('[data-ctl="csTier"]'); if (tier) g.tier = tier.value; }
+        if (ds.total != null && ds.total !== '') g.total = Number(ds.total);
+        else { const tot = document.querySelector('[data-ctl="csTotal"]'); if (tot) g.total = Number(tot.value); }
         newRound(H);
         return;
       }

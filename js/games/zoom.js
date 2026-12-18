@@ -156,6 +156,31 @@
       };
     },
 
+    mcSecret: function (H) {
+      const g = H.g;
+      const rows = Object.keys(g.answers || {}).map(function (pid) {
+        const a = g.answers[pid];
+        const p = H.player(pid) || {};
+        return {
+          pid: pid, name: p.name || '?', avatar: p.avatar || 'bear',
+          v: a.v, ok: a.okAt != null, step: a.step, at: a.at, correctAt: a.correctAt || 0
+        };
+      }).sort(function (x, y) {
+        return (x.ok ? 0 : 1) - (y.ok ? 0 : 1) || ((x.correctAt || 1e15) - (y.correctAt || 1e15)) || (x.at - y.at);
+      });
+      return {
+        name: g.puzzle ? g.puzzle.name : null,
+        answers: g.puzzle ? (g.puzzle.answers || []) : [],
+        answerRows: rows,
+        wrong: (g.wrongOrder || []).slice(),
+        applied: !!g.applied,
+        photoMode: !!g.photoMode,
+        totalSteps: STEPS.length,
+        nextPct: g.step < STEPS.length - 1 ? STEPS[g.step + 1].pct : null,
+        nextPts: g.step < STEPS.length - 1 ? PTS[g.step + 1] : null
+      };
+    },
+
     tv: function (H, el) {
       const g = H.g;
       if (g.stage === 'setup' || g.stage === 'photoSetup') return tvSetup(H, el);

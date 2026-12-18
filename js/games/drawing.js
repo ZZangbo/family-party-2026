@@ -44,7 +44,7 @@
 
   function voteResult(H) {
     const g = H.g;
-    const rows = Object.keys(g.drawings).map(function (pid) {
+    const rows = Object.keys(g.drawings || {}).map(function (pid) {
       const p = H.player(pid) || { name: '?', avatar: 'bear' };
       return { pid: pid, name: p.name, avatar: p.avatar, votes: 0, img: g.drawings[pid] };
     });
@@ -96,6 +96,7 @@
         prompt: g.stage === 'setup' ? '' : g.prompt,
         endsAt: g.endsAt,
         subs: subs,
+        votedSubs: Object.keys(g.votes || {}),
         players: H.s.players.map(function (p) {
           return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team };
         }),
@@ -103,6 +104,17 @@
         winners: rev ? voteResult(H).slice(0, 3).map(function (r) {
           return { pid: r.pid, name: r.name, votes: r.votes, pts: ptsFor(H, r.pid) };
         }) : null
+      };
+    },
+
+    mcSecret: function (H) {
+      const g = H.g;
+      return {
+        prompt: g.prompt || '',
+        winners: g.stage === 'result' ? voteResult(H).slice(0, 3).map(function (r) {
+          return { pid: r.pid, name: r.name, votes: r.votes, pts: ptsFor(H, r.pid) };
+        }) : null,
+        drawingsCount: Object.keys(g.drawings || {}).length
       };
     },
 
@@ -185,13 +197,14 @@
         '<button class="btn btn-primary btn-lg" data-ctl="apply">점수 적용 → 다음 그림</button>';
     },
 
-    ctl: function (H, act) {
+    ctl: function (H, act, t) {
       const g = H.g;
       if (act === 'begin') {
-        const s = document.querySelector('[data-ctl="drawSec"]');
-        if (s) g.seconds = Number(s.value);
-        const t = document.querySelector('[data-ctl="drawTotal"]');
-        if (t) g.total = Number(t.value);
+        const ds = (t && t.dataset) || {};
+        if (ds.drawSec != null && ds.drawSec !== '') g.seconds = Number(ds.drawSec);
+        else { const s = document.querySelector('[data-ctl="drawSec"]'); if (s) g.seconds = Number(s.value); }
+        if (ds.drawTotal != null && ds.drawTotal !== '') g.total = Number(ds.drawTotal);
+        else { const tot = document.querySelector('[data-ctl="drawTotal"]'); if (tot) g.total = Number(tot.value); }
         g.round = 0; g.used = [];
         newRound(H);
         return;
@@ -217,6 +230,7 @@
         const img = String(msg.img || '');
         if (img.indexOf('data:image/') !== 0) return;
         if (img.length > 400000) return;
+        if (!g.drawings) g.drawings = {};
         g.drawings[pid] = img;
         U.sfx('pop');
         H.bump();

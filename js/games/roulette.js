@@ -124,6 +124,8 @@
     },
     leave: function () {},
 
+    restore: function (H) { if (H.g) H.g.spinning = false; },
+
     pub: function (H) {
       const g = H.g;
       return {
@@ -132,6 +134,18 @@
         result: g.result,
         applied: g.applied,
         angle: g.spinning ? null : (g.angle % 360)
+      };
+    },
+
+    mcSecret: function (H) {
+      const g = H.g;
+      return {
+        targetKind: g.targetKind, targetPid: g.targetPid, targetTeam: g.targetTeam,
+        result: g.result ? { label: g.result.label, targetLabel: g.result.targetLabel } : null,
+        applied: !!g.applied,
+        audience: audience(H).map(function (o) {
+          return { value: o.kind === 'team' ? 'team:' + o.team : 'player:' + o.pid, label: o.label };
+        })
       };
     },
 

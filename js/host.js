@@ -13,7 +13,9 @@
     audio: null,
     lastSig: '',
     lastLobbySig: '',
-    ready: false
+    ready: false,
+    mcOnline: false,
+    mcKey: '__mc__'
   };
   window.H = H;
   window.GAMES = window.GAMES || {};
@@ -36,11 +38,24 @@
 
   H.save = function () {
     if (!H.s) return;
+    let snap = null;
+    if (H.s.screen === 'game' && H.s.gameId && H.g) {
+      try {
+        snap = JSON.parse(JSON.stringify(H.g));
+        // 그림·업로드 사진 dataURL 이 너무 크면 저장하지 않는다 (용량 초과 방지)
+        if (snap && JSON.stringify(snap).length > 1800000) {
+          if (snap.drawings) snap.drawings = null;
+        }
+      } catch (e) { snap = null; }
+    }
     U.save('host_state', {
       teams: H.s.teams,
       players: H.s.players.map(function (p) {
         return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team, score: p.score };
       }),
+      screen: H.s.screen,
+      gameId: H.s.gameId,
+      g: snap,
       savedAt: Date.now()
     });
   };
@@ -79,8 +94,31 @@
 
   H.bump = function (opts) {
     H.save();
-    if (H.net) H.net.broadcast({ t: 'state', s: H.pub() });
+    if (H.net) {
+      const s = H.pub();
+      H.net.broadcast({ t: 'state', s: s });
+      H.sendMc(s);
+    }
     if (!opts || opts.render !== false) H.render();
+  };
+
+  /* ------------------------------------------------ MC (진행자 폰) */
+  /* MC 에게만 보내는 비밀 정보 — 참가자(pub)에는 절대 넣지 않는다 */
+  H.secretOf = function () {
+    const id = H.s.gameId;
+    if (!id || !H.g) return null;
+    const G = GAMES[id];
+    if (!G) return null;
+    if (G.mcSecret) { try { return G.mcSecret(H); } catch (e) { return {}; } }
+    return {};
+  };
+  H.mcPub = function () {
+    const s = H.pub();
+    return Object.assign({}, s, { secret: H.secretOf(), mcOnline: true });
+  };
+  H.sendMc = function (s) {
+    if (!H.net) return;
+    H.net.send('__mc__', { t: 'mc_state', s: Object.assign({}, s || H.pub(), { secret: H.secretOf(), mcOnline: true }) });
   };
 
   /* ------------------------------------------------ scores */
@@ -157,6 +195,7 @@
       onFail: function () { H.netFail = true; H.renderLobby(true); },
       onJoin: function (pid, msg, reply) { onJoin(pid, msg, reply); },
       onLeave: function (pid) {
+        if (pid === '__mc__') { H.mcOnline = false; if (H.s && H.s.screen === 'lobby') H.renderLobby(); return; }
         const p = H.player(pid);
         if (p) { p.online = false; H.bump(); }
       },
@@ -171,6 +210,13 @@
   }
 
   function onJoin(pid, msg, reply) {
+    // 진행자(MC) 폰 — 참가자 명단·점수판에는 넣지 않는다
+    if ((msg && msg.role === 'mc') || pid === '__mc__') {
+      H.mcOnline = true;
+      reply({ t: 'mc_hi', s: H.mcPub() });
+      if (H.s && H.s.screen === 'lobby') H.renderLobby();
+      return;
+    }
     let p = H.player(pid);
     const name = String(msg.name || '').trim().slice(0, 12) || '이름없음';
     if (!p) {
@@ -201,6 +247,7 @@
 
   function onPlayerData(pid, msg) {
     if (!msg || !msg.t) return;
+    if (pid === '__mc__') { onMcAction(msg); return; }
     if (msg.t === 'reaction') { U.sfx('pop'); return; }
     if (msg.t === 'ping') { H.net.send(pid, { t: 'pong', at: msg.at, hostAt: Date.now() }); return; }
     if (msg.t === 'bye') {
@@ -212,21 +259,71 @@
     if (G && G.onData) G.onData(H, pid, msg);
   }
 
+  /* 진행자(MC) 폰에서 온 제어 */
+  function onMcAction(msg) {
+    if (!msg || msg.t !== 'mc_action' || !msg.act) return;
+    const act = msg.act;
+    const data = msg.data || {};
+    if (act === 'select_game') {
+      if (GAMES[data.gameId]) { U.sfx('pop'); H.playGame(data.gameId); }
+      return;
+    }
+    if (act === 'go_home') { H.goHome(); return; }
+    if (act === 'adjust_score') {
+      const p = H.player(data.pid);
+      const delta = Number(data.delta) || 0;
+      if (p && delta) { H.addScore(data.pid, delta); U.sfx('tick'); H.bump(); }
+      return;
+    }
+    if (act === 'rtarget' && H.s.gameId === 'roulette' && H.g) {
+      const v = String(data.value || 'random');
+      const g = H.g;
+      if (v === 'random') g.targetKind = 'random';
+      else if (v.indexOf('team:') === 0) { g.targetKind = 'team'; g.targetTeam = Number(v.split(':')[1]); }
+      else if (v.indexOf('player:') === 0) { g.targetKind = 'player'; g.targetPid = v.split(':')[1]; }
+      g.result = null; g.applied = false;
+      H.bump();
+      return;
+    }
+    const G = GAMES[H.s.gameId];
+    if (G && G.ctl) {
+      try { G.ctl(H, act, { dataset: data.dataset || data }, null); } catch (e) {}
+    }
+  }
+
   function offerRestore() {
     const saved = U.load('host_state', null);
     if (!saved || !saved.players || !saved.players.length) return;
     if (Date.now() - (saved.savedAt || 0) > 1000 * 60 * 60 * 12) return;
     H.pendingRestore = saved;
+    if (H.s && H.s.screen === 'lobby') H.renderLobby(true);
   }
 
   H.restoreSaved = function () {
     const saved = H.pendingRestore;
     if (!saved) return;
     H.pendingRestore = null;
+    // 새로고침 후 다시 접속해 온 참가자는 온라인 상태를 유지한다
+    const nowOnline = {};
+    (H.s.players || []).forEach(function (p) { if (p.online) nowOnline[p.pid] = true; });
     if (saved.teams && saved.teams.length) H.s.teams = saved.teams.slice();
     H.s.players = saved.players.map(function (p) {
-      return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team, score: p.score || 0, online: false };
+      return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team, score: p.score || 0, online: !!nowOnline[p.pid] };
     });
+    H.lastSig = '';
+    if (saved.screen === 'game' && saved.gameId && GAMES[saved.gameId] && saved.g) {
+      H.s.screen = 'game';
+      H.s.gameId = saved.gameId;
+      H.g = saved.g;
+      const G = GAMES[saved.gameId];
+      if (G.restore) { try { G.restore(H); } catch (e) {} }
+      H.bump();
+      U.toast('하던 게임과 점수를 불러왔어요', 'ok', 2600);
+      return;
+    }
+    H.s.screen = saved.screen === 'home' ? 'home' : 'lobby';
+    H.s.gameId = null;
+    H.g = null;
     H.bump();
     U.toast('이전 점수를 불러왔어요', 'ok', 2600);
   };
@@ -242,13 +339,15 @@
 
   H.renderLobby = function (force) {
     const sig = H.s.players.map(function (p) { return p.pid + p.team + p.online; }).join(',') +
-      '|' + H.s.room + '|' + H.s.teams.join(',') + '|' + (H.pendingRestore ? 'r' : '') + '|' + (H.netFail ? 'f' : '');
+      '|' + H.s.room + '|' + H.s.teams.join(',') + '|' + (H.pendingRestore ? 'r' : '') + '|' + (H.netFail ? 'f' : '') +
+      '|' + (H.mcOnline ? 'mc' : '');
     if (!force && sig === H.lastLobbySig) return;
     H.lastLobbySig = sig;
     const app = document.getElementById('app');
     app.innerHTML = hostBar() + lobbyHtml();
     const url = joinUrl();
     if (H.s.room) U.qr(U.$('#lobby-qr'), url, 260);
+    if (H.s.room) U.qr(U.$('#lobby-mcq'), mcUrl(), 120);
     U.$$('.team-name-input', app).forEach(function (inp) {
       inp.addEventListener('change', function () {
         const i = Number(inp.dataset.team);
@@ -291,6 +390,14 @@
           '<div class="code-digits">' + (H.s.room || '····') + '</div>' +
           '<div class="qr-box" id="lobby-qr">' + (H.s.room ? '' : '<div style="padding:1em;font-size:var(--t-small);color:#6B565B">연결 중…</div>') + '</div>' +
           '<div class="join-url">' + U.esc(url) + '</div>' +
+          '<div class="mc-entry" id="mc-entry">' +
+            '<div class="qr-box mc-qr" id="lobby-mcq">' + (H.s.room ? '' : '<div style="padding:.5em;font-size:var(--t-small);color:#6B565B">…</div>') + '</div>' +
+            '<div class="mc-entry-txt">' +
+              '<div class="mc-entry-title">🎤 진행자(MC) 전용</div>' +
+              '<div class="mc-entry-note">사회 볼 사람 폰으로만 찍으세요 · 정답이 보여요' + (H.mcOnline ? ' · <b style="color:var(--forest)">연결됨 ✓</b>' : '') + '</div>' +
+              '<div class="mc-entry-url">' + U.esc(mcUrl()) + '</div>' +
+            '</div>' +
+          '</div>' +
         '</div>' +
         '<div class="card" style="display:flex;flex-direction:column;gap:var(--gap)">' +
           '<div class="row"><h2 style="font-size:var(--t-title);color:var(--burgundy)">가족 팀</h2><span class="spacer"></span>' +
@@ -380,12 +487,13 @@
     const G = GAMES[H.s.gameId];
     if (!G || !H.g) return;
     if (G.refresh) { G.refresh(H); }
+    H.sendMc();
   };
 
   H.bumpOnly = function () {
     H.save();
     if (H.net) H.net.broadcast({ t: 'state', s: H.pub() });
-    H.refresh();
+    H.refresh();   // G.refresh 후 MC 에게도 상태를 보낸다
   };
 
   H.setStage = function (stage, extra) {
@@ -429,6 +537,7 @@
       '<span class="spacer"></span>' +
       '<span class="online"><span class="led"></span>' + H.active().length + '명</span>' +
       '<button class="btn btn-sm" data-act="qr">참가 QR</button>' +
+      '<button class="btn btn-sm" data-act="mcqr">🎤 MC</button>' +
       (H.s.screen !== 'home' ? '<button class="btn btn-sm btn-gold" data-act="go-home">점수판</button>' : '') +
       '<button class="btn btn-sm btn-ghost" data-act="fs" title="전체화면">⛶</button>' +
       '</div>';
@@ -438,6 +547,33 @@
   function joinUrl() {
     return location.origin + location.pathname + '?room=' + (H.s.room || '');
   }
+  H.mcUrl = mcUrl;
+  function mcUrl() {
+    return location.origin + location.pathname + '?mc=1&room=' + (H.s.room || '');
+  }
+
+  /* 진행자(MC) 폰 접속용 QR 모달 */
+  H.showMcQr = function () {
+    const url = mcUrl();
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(43,27,31,.6);backdrop-filter:blur(3px);padding:20px';
+    wrap.innerHTML = '<div class="card" style="text-align:center;max-width:620px;width:100%">' +
+      '<h2 style="color:var(--burgundy)">🎤 진행자(MC) 전용</h2>' +
+      '<div class="small muted" style="margin:.5em 0">사회 볼 분의 폰으로만 여세요.<br>정답·라이어 정보가 보이고, 참가자 점수판에는 들어가지 않아요.</div>' +
+      '<div class="qr-box" id="mc-qr-big" style="margin:1em auto"></div>' +
+      '<div style="font-family:var(--display);font-size:clamp(32px,6vmin,64px);letter-spacing:.1em;color:var(--burgundy);line-height:1.1">방 ' + U.esc(H.s.room) + '</div>' +
+      '<div class="small muted" style="word-break:break-all;margin-top:.5em">' + U.esc(url) + '</div>' +
+      '<div class="row" style="justify-content:center;margin-top:1em;gap:.6em">' +
+        '<button class="btn btn-lg btn-ghost" id="mcqr-copy">주소 복사</button>' +
+        '<button class="btn btn-lg btn-ghost" id="mcqr-close">닫기</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    U.qr(U.$('#mc-qr-big', wrap), url, 300);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || e.target.id === 'mcqr-close') wrap.remove();
+      else if (e.target.id === 'mcqr-copy') U.copy(url);
+    });
+  };
 
   /* ------------------------------------------------ modal */
   H.showQr = function () {
@@ -464,6 +600,7 @@
     if (act === 'play') { U.sfx('pop'); H.playGame(t.dataset.game); return; }
     if (act === 'go-home') { H.goHome(); return; }
     if (act === 'qr') { H.showQr(); return; }
+    if (act === 'mcqr') { H.showMcQr(); return; }
     if (act === 'fs') { U.fullscreen(); return; }
     if (act === 'copy') {
       if (!H.s.room) { U.toast('방 코드를 만드는 중이에요'); return; }

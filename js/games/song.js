@@ -310,6 +310,17 @@
 
     leave: function (H) { stopAudio(H); },
 
+    /* TV 새로고침 후 이어하기 — 유튜브 플레이어를 다시 연결해 준다 */
+    restore: function (H) {
+      curHost = H;
+      loadApi();
+      const g = H.g;
+      if (g && g.stage === 'play' && g.song) {
+        g.audioState = 'ready';
+        cueVideo(H, g.song.yt);
+      }
+    },
+
     pub: function (H) {
       const g = H.g;
       const rev = g.stage === 'reveal' || g.stage === 'done';
@@ -335,6 +346,20 @@
             wrong: !!(g.locked && g.locked[p.pid])
           };
         }) : null
+      };
+    },
+
+    /* 진행자(MC) 폰에만 보내는 비밀 정보 (참가자 pub 에는 안 들어감) */
+    mcSecret: function (H) {
+      const g = H.g;
+      return {
+        song: g.song ? { t: g.song.t, a: g.song.a, yt: g.song.yt, from: g.song.from || 0, era: g.song.era } : null,
+        era: g.era,
+        played: (g.played || []).slice(),
+        pts: ptsFor(g),
+        audioState: g.audioState,
+        playing: !!H.playing,
+        wrong: (g.wrongOrder || []).slice()
       };
     },
 
@@ -461,7 +486,7 @@
       return '<div class="buzz-live"><span class="bz-emoji">🔔</span>' +
         '<span class="bz-avatar">' + a.emoji + '</span>' +
         '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>' +
-        '<div class="tv-sub">TV 진행자가 ⭕ 정답 / ❌ 오답을 눌러 주세요</div>';
+        '<div class="tv-sub">진행자 폰에서 ⭕ 정답 / ❌ 오답을 판정해요</div>';
     }
     const n = (g.wrongOrder || []).length;
     return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
