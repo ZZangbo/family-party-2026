@@ -27,10 +27,12 @@
   const ORDER_PTS = [100, 70, 50];
   const ORDER_REST = 30;
 
-  /* 파일 이름 → 정답 이름 (확장자·앞 번호 접두사 제거) */
+  /* 파일 이름 → 정답 이름 (확장자·해시 접미사·앞 번호 접두사 제거) */
   function nameFromFile(fn) {
     let s = String(fn || '').replace(/\.[^.]+$/, '');
-    s = s.replace(/^\s*\d{1,3}\s*[_\-.)\]]\s*/, '');
+    s = s.replace(/-[0-9a-f]{16,}$/i, '');                                  // 0826b191… 같은 해시 접미사
+    s = s.replace(/^KakaoTalk[_ ]Photo[_ ]\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}[_ ]?/i, '');
+    s = s.replace(/^\s*\d{1,3}\s*[_\-.)\]]\s*/, '');                        // 01_ / 01- / 01. 접두사
     s = s.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
     return s.slice(0, 20);
   }
