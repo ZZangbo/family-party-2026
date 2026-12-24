@@ -9,16 +9,45 @@
   const G = window.GAMES;
   const M = window.GAMES_META.find(g => g.id === 'zoom');
 
+  /* 확대 단계 — 5%부터 5%씩 천천히: 5 → 10 → 15 → 20 → 25 → 30 → 40 → 55 → 75 → 100%
+     k = 배경 이미지 크기(%) = 100 / pct (클수록 더 확대) */
   const STEPS = [
     { pct: 5, k: 2000 },
+    { pct: 10, k: 1000 },
     { pct: 15, k: 667 },
-    { pct: 35, k: 286 },
-    { pct: 60, k: 167 },
+    { pct: 20, k: 500 },
+    { pct: 25, k: 400 },
+    { pct: 30, k: 333 },
+    { pct: 40, k: 250 },
+    { pct: 55, k: 182 },
+    { pct: 75, k: 133 },
     { pct: 100, k: 100 }
   ];
-  const PTS = [100, 85, 65, 45, 25];
+  const PTS = [100, 92, 84, 76, 68, 60, 50, 40, 30, 20];
   const ORDER_PTS = [100, 70, 50];
   const ORDER_REST = 30;
+
+  /* 파일 이름 → 정답 이름 (확장자·앞 번호 접두사 제거) */
+  function nameFromFile(fn) {
+    let s = String(fn || '').replace(/\.[^.]+$/, '');
+    s = s.replace(/^\s*\d{1,3}\s*[_\-.)\]]\s*/, '');
+    s = s.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.slice(0, 20);
+  }
+  /* 정답 이름 하나로 허용답 목록 만들기 (여러 개는 콤마·슬래시로) */
+  function answersOf(name) {
+    return String(name || '').split(/[,/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  /* 파티 참석자 모드: 이번 라운드에 낼 수 있는 사진 (아직 안 쓴 것)
+     선착순 입력 모드는 정답 이름이 있는 사진만 자동 판정이 된다 */
+  function partyPool(g) {
+    const used = g.used || [];
+    return (g.photos || []).filter(function (p) {
+      if (!p || !p.src || used.indexOf(p.id) >= 0) return false;
+      if (g.mode === 'order' && !(p.answers && p.answers.length)) return false;
+      return true;
+    });
+  }
 
   function check(g, v) {
     const list = (g.puzzle && g.puzzle.answers) || [];
@@ -79,6 +108,18 @@
       g.pending = null;
       g.used.push(p.id);
       g.puzzle = { id: p.id, name: p.name, answers: p.answers, src: p.src, focus: p.focus };
+    } else if (g.photoSet === 'party') {
+      const pp = partyPool(g);
+      if (!pp.length) { g.stage = 'done'; H.bump(); return; }
+      const ph = U.pick(pp);
+      g.used.push(ph.id);
+      g.puzzle = {
+        id: ph.id,
+        name: ph.name || '',
+        answers: (ph.answers || []).slice(),
+        src: ph.src,
+        focus: (ph.focus || [50, 40]).slice()
+      };
     } else {
       const pool = window.ZOOM_PUZZLES.filter(function (p) { return g.used.indexOf(p.id) < 0; });
       if (!pool.length) { g.stage = 'done'; H.bump(); return; }
@@ -114,6 +155,8 @@
         used: [],
         revealed: false,
         photoMode: false,
+        photoSet: 'daily',   // daily: 기본 12장 / party: 🎉 파티 참석자 모드(직접 올린 사진)
+        photos: [],          // 파티 사진 목록 { id, name, answers, src, focus } — TV 메모리에만 있음
         buzzPid: null,
         buzzStep: null,
         locked: {},
@@ -123,6 +166,15 @@
     },
 
     leave: function () {},
+
+    /* TV 새로고침 후 이어하기: 파티 사진은 메모리에만 있어서 사라진다 → 준비 화면으로 */
+    restore: function (H) {
+      const g = H.g;
+      if (g && (g.stage === 'play' || g.stage === 'reveal') && g.photoSet === 'party' && (!g.puzzle || !g.puzzle.src)) {
+        g.stage = 'setup';
+        g.puzzle = null;
+      }
+    },
 
     pub: function (H) {
       const g = H.g;
@@ -175,6 +227,7 @@
         wrong: (g.wrongOrder || []).slice(),
         applied: !!g.applied,
         photoMode: !!g.photoMode,
+        photoSet: g.photoSet || 'daily',
         totalSteps: STEPS.length,
         nextPct: g.step < STEPS.length - 1 ? STEPS[g.step + 1].pct : null,
         nextPts: g.step < STEPS.length - 1 ? PTS[g.step + 1] : null
@@ -225,8 +278,8 @@
       }
       if (g.stage === 'setup') {
         bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
-          '<button class="btn btn-lg" data-ctl="photo">사진 올리기</button><span class="spacer"></span>' +
-          '<button class="btn btn-primary btn-xl" data-ctl="startMix">그림 퀴즈로 시작</button>';
+          '<button class="btn btn-lg" data-ctl="photo">사진 한 장 올리기</button><span class="spacer"></span>' +
+          '<button class="btn btn-primary btn-xl" data-ctl="startMix">' + (g.photoSet === 'party' ? '일상 사진으로 시작' : '초근접 사진 시작') + '</button>';
         return;
       }
       if (g.stage === 'done') {
@@ -260,11 +313,43 @@
         return;
       }
       if (act === 'startMix') {
+        g.photoSet = 'daily';
         g.round = 0;
         g.used = [];
+        g.total = 6;
         newRound(H);
         return;
       }
+      if (act === 'photoSet') {
+        g.photoSet = t && t.dataset && t.dataset.set === 'party' ? 'party' : 'daily';
+        U.sfx('pop');
+        H.bump();
+        return;
+      }
+      if (act === 'photoAdd') { addPartyPhotos(H); return; }
+      if (act === 'pname') { return; }
+      if (act === 'pdel') {
+        const id = t && t.dataset ? t.dataset.id : '';
+        g.photos = (g.photos || []).filter(function (p) { return p.id !== id; });
+        if (g.puzzle && g.puzzle.id === id) g.puzzle = null;
+        U.sfx('tick');
+        H.bump();
+        return;
+      }
+      if (act === 'pfocus') {
+        const id = t && t.dataset ? t.dataset.id : '';
+        const ph = (g.photos || []).find(function (p) { return p.id === id; });
+        if (!ph || !ev) return;
+        const box = t.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        ph.focus = [
+          Math.min(97, Math.max(3, Math.round((ev.clientX - box.left) / box.width * 100))),
+          Math.min(97, Math.max(3, Math.round((ev.clientY - box.top) / box.height * 100)))
+        ];
+        H.bump();
+        return;
+      }
+      if (act === 'startParty') { startParty(H); return; }
       if (act === 'step') { nextStep(H); return; }
       if (act === 'right') { judge(H, true); return; }
       if (act === 'wrong') { judge(H, false); return; }
@@ -301,8 +386,17 @@
         if (!g.puzzle.answers.length) { U.toast('정답을 입력해 주세요'); return; }
         g.puzzle.name = g.puzzle.answers[0];
         g.photoMode = true;
+        g.photoSet = 'daily';
         g.mode = 'buzz';
-        g.total = 1; g.round = 0;
+        g.total = 1; g.round = 0; g.used = [];
+        // newRound 가 방금 고른 사진을 그대로 쓰도록 pending 으로 넘긴다
+        g.pending = {
+          id: g.puzzle.id || 'photo',
+          name: g.puzzle.name,
+          answers: g.puzzle.answers.slice(),
+          src: g.puzzle.src,
+          focus: (g.puzzle.focus || [50, 50]).slice()
+        };
         newRound(H);
         return;
       }
@@ -367,7 +461,97 @@
     H.bump();
   }
 
-  /* ---------------- photo upload (진행자만) ---------------- */
+  /* ---------------- photo upload (진행자만) ----------------
+     · 사진 파일은 TV(이 장치) 브라우저 메모리에만 머문다 — 서버·참가자·MC 폰으로 보내지 않는다.
+     · MC 폰에는 정답 이름(텍스트)과 현재 배율만 간다. */
+  function photoId() { return 'party-' + U.uid(6); }
+
+  function readPartyFile(file, cb) {
+    const fr = new FileReader();
+    fr.onerror = function () { cb(null); };
+    fr.onload = function () {
+      const img = new Image();
+      img.onerror = function () { cb(null); };
+      img.onload = function () {
+        const S = 1000;
+        const cv = document.createElement('canvas');
+        cv.width = S; cv.height = S;
+        const ctx = cv.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+        const nm = nameFromFile(file.name);
+        cb({
+          id: photoId(),
+          file: file.name,
+          name: nm,
+          answers: answersOf(nm),
+          src: cv.toDataURL('image/jpeg', 0.82),
+          focus: [50, 40]      // 얼굴은 보통 위쪽~중앙 → 기본 확대 중심
+        });
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+
+  function addPartyPhotos(H) {
+    const g = H.g;
+    if (!g.photos) g.photos = [];
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.multiple = true;
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      const files = Array.from(inp.files || []);
+      inp.remove();
+      if (!files.length) return;
+      let left = files.length;
+      let added = 0;
+      const doneOne = function (rec) {
+        if (rec) { H.g.photos.push(rec); added++; }
+        left--;
+        if (left === 0) {
+          H.lastSig = '';
+          if (added) U.toast(added + '장을 추가했어요 — 이름·확대 중심을 확인하세요', 'ok', 2600);
+          H.bump();
+        }
+      };
+      files.forEach(function (f) { readPartyFile(f, doneOne); });
+    });
+    inp.click();
+  }
+
+  function startParty(H) {
+    const g = H.g;
+    g.photos = (g.photos || []).filter(function (p) { return p && p.src; });
+    const pool = partyPool(g);
+    if (!pool.length) {
+      U.toast(g.mode === 'order'
+        ? '선착순 입력은 정답 이름이 있는 사진이 필요해요 — 이름을 채우거나 버저 모드로 바꿔 주세요'
+        : '사진을 먼저 올려 주세요', 'warn', 2800);
+      return;
+    }
+    g.round = 0;
+    g.used = [];
+    g.total = pool.length;
+    newRound(H);
+  }
+
+  /* 파티 사진 목록에서 이름 입력을 고쳤을 때 */
+  document.addEventListener('change', function (e) {
+    const inp = e.target && e.target.closest ? e.target.closest('[data-ctl="pname"]') : null;
+    if (!inp) return;
+    const H = window.H;
+    if (!H || !H.g || !H.s || H.s.gameId !== 'zoom' || !H.g.photos) return;
+    const ph = H.g.photos.find(function (p) { return p.id === inp.dataset.id; });
+    if (!ph) return;
+    ph.name = String(inp.value || '').trim().slice(0, 20);
+    ph.answers = answersOf(ph.name);
+    H.bump();
+  });
+
   function pickPhoto(H) {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -460,17 +644,56 @@
     }
     el.innerHTML =
       '<div class="tv-title">🔍 초근접 사진</div>' +
-      '<div class="tv-sub">아주 작은 부분(<b>5%</b>)부터 시작해요. 넓힐수록 점수는 작아져요.</div>' +
-      '<div class="row wrap-row" style="justify-content:center;gap:.5em">' +
+      '<div class="tv-sub">아주 작은 부분(<b>5%</b>)부터 <b>5%씩 천천히</b> 넓혀요. 넓힐수록 점수는 작아져요.</div>' +
+      '<div class="row wrap-row" style="justify-content:center;gap:.35em">' +
       STEPS.map(function (s, i) {
-        return '<span class="pill big-pill' + (i === 0 ? ' gold' : '') + '">' + s.pct + '%' + (i === 0 ? ' · 100점' : '') + '</span>';
+        return '<span class="pill big-pill' + (i === 0 ? ' gold' : '') + '">' + s.pct + '%' + (i === 0 ? ' · ' + PTS[0] + '점' : '') + '</span>';
       }).join('') + '</div>' +
       modeTabs(g) +
-      '<div class="tv-sub" style="font-size:var(--t-small)">' +
-      (g.mode === 'order'
-        ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
-        : '가장 먼저 버저를 누른 한 명이 도전해요') +
-      '<br>사진은 과일·음식·동물 같은 익숙한 것들이 무작위로 나와요</div>';
+      '<div class="mode-field"><label>사진 세트</label><div class="mode-pick">' +
+        '<button class="mode-opt' + (g.photoSet !== 'party' ? ' sel' : '') + '" data-ctl="photoSet" data-set="daily">🖼️ 일상 사진 (기본 12장)</button>' +
+        '<button class="mode-opt' + (g.photoSet === 'party' ? ' sel' : '') + '" data-ctl="photoSet" data-set="party">🎉 파티 참석자 모드</button>' +
+      '</div></div>' +
+      (g.photoSet === 'party' ? partySetupHtml(H) :
+        '<div class="tv-sub" style="font-size:var(--t-small)">' +
+        (g.mode === 'order'
+          ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
+          : '가장 먼저 버저를 누른 한 명이 도전해요') +
+        '<br>사진은 과일·음식·동물 같은 익숙한 것들이 무작위로 나와요</div>');
+  }
+
+  /* 🎉 파티 참석자 모드 — TV에서 사진 여러 장 올리고 이름·확대 중심을 정한다 */
+  function partySetupHtml(H) {
+    const g = H.g;
+    const photos = g.photos || [];
+    const cards = photos.map(function (p) {
+      const f = p.focus || [50, 40];
+      return '<div class="party-card" data-pid="' + U.esc(p.id) + '">' +
+        '<div class="party-thumb" data-ctl="pfocus" data-id="' + U.esc(p.id) + '" title="누르면 그 지점을 확대 중심으로 삼아요" ' +
+          'style="background-image:url(\'' + p.src + '\');background-position:' + f[0] + '% ' + f[1] + '%;background-size:cover">' +
+          '<span class="party-cross" style="left:' + f[0] + '%;top:' + f[1] + '%"></span>' +
+          '<span class="zoom-badge">중심 ' + Math.round(f[0]) + '%, ' + Math.round(f[1]) + '%</span>' +
+        '</div>' +
+        '<div class="party-row">' +
+          '<input class="party-name" data-ctl="pname" data-id="' + U.esc(p.id) + '" maxlength="20" placeholder="정답 이름 (없어도 돼요)" value="' + U.esc(p.name || '') + '">' +
+          '<button class="btn btn-sm btn-ghost" data-ctl="pdel" data-id="' + U.esc(p.id) + '" title="이 사진 빼기">✕</button>' +
+        '</div></div>';
+    }).join('');
+    return '<div class="party-wrap">' +
+      '<div class="party-bar">' +
+        '<button class="btn btn-primary btn-lg" data-ctl="photoAdd">📷 사진 여러 장 한꺼번에 올리기</button>' +
+        '<span class="pill big-pill">' + photos.length + '장</span>' +
+        (photos.length ? '<button class="btn btn-forest btn-lg" data-ctl="startParty">이 사진들로 시작 →</button>' : '') +
+      '</div>' +
+      '<div class="party-note">파일을 고르면 <b>파일 이름이 정답 이름으로 자동으로</b> 들어가요 (목록에서 고칠 수 있어요). ' +
+        '썸네일을 누르면 그 지점이 확대 중심이 돼요 · 기본 중심은 얼굴이 있는 위쪽(<b>50%, 40%</b>).' +
+        (g.mode === 'order' ? '<br>⌨️ 선착순 입력 모드는 정답 이름이 있는 사진만 출제돼요.' : '') +
+        '<br>🔒 사진은 이 TV(노트북) 브라우저 메모리에만 머물러요 — 서버·인터넷·참가자 폰·진행자 폰으로 보내지 않아요. ' +
+        '새로고침하면 올린 사진은 사라져요.</div>' +
+      (photos.length
+        ? '<div class="party-grid">' + cards + '</div>'
+        : '<div class="party-empty">아직 올린 사진이 없어요.<br>파티 참석자 얼굴 사진을 여러 장 선택해 주세요.</div>') +
+      '</div>';
   }
 
   function tvPlay(H, el) {
@@ -523,7 +746,7 @@
       '<div class="zoom-vp" style="width:min(30vh,280px)"><div class="zoomer" style="background-image:url(\'' +
       g.puzzle.src + '\');background-size:cover;background-position:center"></div></div>' +
       '<div><div class="small" style="letter-spacing:.2em;color:var(--ink-soft);font-weight:900">정답</div>' +
-      '<div class="tv-answer">' + U.esc(g.puzzle ? g.puzzle.name : '') + '</div>' +
+      '<div class="tv-answer">' + U.esc((g.puzzle && g.puzzle.name) || '(이름 없는 사진)') + '</div>' +
       (winP ? '<div class="tv-sub" style="margin-top:.2em">🥇 ' + U.esc(winP.name) + ' +' + ptsFor(g, winP.pid) + '점</div>' : '') +
       (g.winner ? '<div class="tv-sub" style="margin-top:.2em">🔔 ' + U.esc((H.player(g.winner.pid) || {}).name || '') + ' +' + g.winner.pts + '점</div>' : '') +
       '</div></div>' +

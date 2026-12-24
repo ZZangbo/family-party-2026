@@ -292,7 +292,7 @@
         btn('점수판으로', 'go_home', { cls: 'mc-primary mc-big' }) + '</div>';
     }
     const ans = sec.song;
-    const answer = answerCard(ans ? ans.t : null, ans ? ans.a : '', '🎵 정답 · 참가자에게 숨김', ans ? (ans.era || '') : '');
+    const answer = answerCard(ans ? ans.t : null, ans ? ans.a : '', '🎵 정답 · 참가자에게 숨김', ans ? (sec.eraLabel || ans.era || '') : '');
     if (g.stage === 'reveal') {
       const w = g.winner ? findPlayer(st, g.winner.pid) : null;
       return answer +
@@ -342,8 +342,8 @@
   function zoomPanel(st, g, sec) {
     if (g.stage === 'setup') {
       return '<div class="mc-card"><div class="mc-h2">진행 방식</div>' + modeTabs(g) +
-        '<div class="mc-note">사진 올리기·확대 중심 정하기는 TV 화면에서 해요.</div>' +
-        btn('🖼️ 그림 퀴즈로 시작', 'startMix', { cls: 'mc-primary mc-big' }) + '</div>';
+        '<div class="mc-note">사진 올리기·확대 중심 정하기는 TV 화면에서 해요.<br>🎉 파티 참석자 모드는 TV에서 얼굴 사진을 올리고 <b>이 사진들로 시작</b>을 누르면 돼요.</div>' +
+        btn('🔍 초근접 사진 시작', 'startMix', { cls: 'mc-primary mc-big' }) + '</div>';
     }
     if (g.stage === 'photoSetup') {
       return '<div class="mc-card"><div class="mc-h2">🖼️ 사진 퀴즈 준비</div>' +
@@ -353,7 +353,7 @@
       return '<div class="mc-card center"><div class="mc-hero-emoji">🖼️</div><div class="mc-hero-title">사진 퀴즈 끝!</div>' +
         btn('점수판으로', 'go_home', { cls: 'mc-primary mc-big' }) + '</div>';
     }
-    const answer = answerCard(sec.name, (sec.answers || []).filter(function (x, i) { return i > 0; }).join(', '), '🔍 정답 · 참가자에게 숨김');
+    const answer = answerCard(sec.name || '(이름 없는 사진 — 얼굴을 보고 판정)', (sec.answers || []).filter(function (x, i) { return i > 0; }).join(', '), '🔍 정답 · 참가자에게 숨김', g.photoSet === 'party' ? '🎉 파티 참석자 모드' : '');
     if (g.stage === 'reveal') {
       return answer + '<div class="mc-card"><div class="mc-h2">결과</div>' +
         (sec.answerRows && sec.answerRows.length ? answerRowsHtml(sec.answerRows, st) : '<div class="mc-note">제출 답안이 없어요.</div>') +

@@ -38,10 +38,15 @@
 
   H.save = function () {
     if (!H.s) return;
+    // 이어하기 카드를 띄워 두고 아직 선택 전이면 저장된 스냅샷을 덮어쓰지 않는다
+    if (H.pendingRestore && H.s.screen === 'lobby') return;
     let snap = null;
     if (H.s.screen === 'game' && H.s.gameId && H.g) {
       try {
         snap = JSON.parse(JSON.stringify(H.g));
+        // 파티 참석자 모드 사진은 TV 메모리에만 둔다 — 저장소에 넣지 않는다
+        if (snap && snap.photos) snap.photos = [];
+        if (snap && snap.puzzle && typeof snap.puzzle.src === 'string' && snap.puzzle.src.indexOf('data:') === 0) snap.puzzle.src = '';
         // 그림·업로드 사진 dataURL 이 너무 크면 저장하지 않는다 (용량 초과 방지)
         if (snap && JSON.stringify(snap).length > 1800000) {
           if (snap.drawings) snap.drawings = null;
@@ -49,6 +54,7 @@
       } catch (e) { snap = null; }
     }
     U.save('host_state', {
+      room: H.s.room,
       teams: H.s.teams,
       players: H.s.players.map(function (p) {
         return { pid: p.pid, name: p.name, avatar: p.avatar, team: p.team, score: p.score };
@@ -169,20 +175,27 @@
     document.body.classList.add('mode-host');
     if (H.net) H.net.destroy();
     H.s = H.newState('');
+    H.codeTries = 0;
+    // 네트워크를 열기 전에 저장된 점수·게임 스냅샷을 미리 잡아 둔다
+    // (참가자가 먼저 다시 접속해 로비 상태가 저장되는 걸 막기 위해)
+    if (!H.pendingRestore) H.pendingRestore = loadRestoreCandidate();
     H.net = new NET.HostNet({
       onReady: function (code) {
         H.s.room = code;
         H.ready = true;
         H.netFail = false;
+        rememberRoom(code);
         H.renderLobby(true);
         offerRestore();
       },
       onCodeTaken: function (code) {
-        // 같은 코드를 다시 잡아본다(이전 탭의 소켓이 아직 살아있는 경우가 대부분).
+        // 같은 코드를 다시 잡아본다(이전 탭·새로고침 직전 소켓이 아직 반납 전인 경우가 대부분).
         H.codeTries = (H.codeTries || 0) + 1;
         if (H.codeTries <= 5) {
           U.toast('방 코드를 다시 준비하는 중… (' + H.codeTries + ')');
-          setTimeout(function () { if (H.net) H.net.start(code); }, 1000 * H.codeTries);
+          (function (tryNo) {
+            setTimeout(function () { if (H.net) H.net.start(code); }, 500 + 300 * tryNo);
+          })(H.codeTries);
           return;
         }
         H.codeTries = 0;
@@ -291,11 +304,17 @@
     }
   }
 
-  function offerRestore() {
+  function loadRestoreCandidate() {
     const saved = U.load('host_state', null);
-    if (!saved || !saved.players || !saved.players.length) return;
-    if (Date.now() - (saved.savedAt || 0) > 1000 * 60 * 60 * 12) return;
-    H.pendingRestore = saved;
+    if (!saved || !saved.players || !saved.players.length) return null;
+    if (Date.now() - (saved.savedAt || 0) > 1000 * 60 * 60 * 12) return null;
+    return saved;
+  }
+
+  function offerRestore() {
+    const saved = H.pendingRestore;
+    if (!saved) return;
+    if (saved.room && H.s && H.s.room && saved.room !== H.s.room) { H.pendingRestore = null; return; }
     if (H.s && H.s.screen === 'lobby') H.renderLobby(true);
   }
 
@@ -390,12 +409,14 @@
           '<div class="code-digits">' + (H.s.room || '····') + '</div>' +
           '<div class="qr-box" id="lobby-qr">' + (H.s.room ? '' : '<div style="padding:1em;font-size:var(--t-small);color:#6B565B">연결 중…</div>') + '</div>' +
           '<div class="join-url">' + U.esc(url) + '</div>' +
+          '<button class="btn btn-sm btn-ghost' + (H.s.room ? '' : ' hidden') + '" data-act="copy-join" style="margin-top:6px">참가자 링크 복사</button>' +
           '<div class="mc-entry" id="mc-entry">' +
             '<div class="qr-box mc-qr" id="lobby-mcq">' + (H.s.room ? '' : '<div style="padding:.5em;font-size:var(--t-small);color:#6B565B">…</div>') + '</div>' +
             '<div class="mc-entry-txt">' +
               '<div class="mc-entry-title">🎤 진행자(MC) 전용</div>' +
               '<div class="mc-entry-note">사회 볼 사람 폰으로만 찍으세요 · 정답이 보여요' + (H.mcOnline ? ' · <b style="color:var(--forest)">연결됨 ✓</b>' : '') + '</div>' +
               '<div class="mc-entry-url">' + U.esc(mcUrl()) + '</div>' +
+              '<button class="btn btn-sm btn-ghost mc-copy" data-act="copy-mc"' + (H.s.room ? '' : ' disabled') + '>🎤 진행자 링크 복사</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -552,6 +573,20 @@
     return location.origin + location.pathname + '?mc=1&room=' + (H.s.room || '');
   }
 
+  /* 지금 쓰는 방 코드를 TV 주소(?host=1&room=코드)와 저장소에 남긴다.
+     → 새로고침·재접속·QR 재생성 뒤에도 같은 코드·같은 링크가 유지된다. */
+  function rememberRoom(code) {
+    if (!/^\d{4}$/.test(String(code || ''))) return;
+    try { localStorage.setItem('fpj_host_room', code); } catch (e) {}
+    try {
+      const params = new URLSearchParams(location.search);
+      params.set('host', '1');
+      params.set('room', code);
+      const q = '?' + params.toString();
+      if (location.search !== q) history.replaceState(null, '', location.pathname + q);
+    } catch (e) {}
+  }
+
   /* 진행자(MC) 폰 접속용 QR 모달 */
   H.showMcQr = function () {
     const url = mcUrl();
@@ -585,11 +620,14 @@
       '<div class="qr-box" id="qr-big" style="margin:1em auto"></div>' +
       '<div style="font-family:var(--display);font-size:clamp(48px,9vmin,110px);letter-spacing:.1em;color:var(--burgundy);line-height:1">' + H.s.room + '</div>' +
       '<div class="small muted" style="word-break:break-all;margin-top:.5em">' + U.esc(url) + '</div>' +
-      '<div class="row" style="justify-content:center;margin-top:1em"><button class="btn btn-lg btn-ghost" id="qr-close">닫기</button></div>' +
+      '<div class="row" style="justify-content:center;margin-top:1em;gap:.6em"><button class="btn btn-lg btn-ghost" id="qr-copy">주소 복사</button><button class="btn btn-lg btn-ghost" id="qr-close">닫기</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
     U.qr(U.$('#qr-big', wrap), url, 320);
-    wrap.addEventListener('click', function (e) { if (e.target === wrap || e.target.id === 'qr-close') wrap.remove(); });
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || e.target.id === 'qr-close') wrap.remove();
+      else if (e.target.id === 'qr-copy') U.copy(url);
+    });
   };
 
   /* ------------------------------------------------ global actions */
@@ -607,8 +645,18 @@
       U.copy(joinUrl());
       return;
     }
+    if (act === 'copy-join') {
+      if (!H.s.room) { U.toast('방 코드를 만드는 중이에요'); return; }
+      U.copy(joinUrl());
+      return;
+    }
+    if (act === 'copy-mc') {
+      if (!H.s.room) { U.toast('방 코드를 만드는 중이에요'); return; }
+      U.copy(mcUrl());
+      return;
+    }
     if (act === 'restore') { H.restoreSaved(); return; }
-    if (act === 'discard') { H.pendingRestore = null; H.renderLobby(true); return; }
+    if (act === 'discard') { H.pendingRestore = null; H.save(); H.renderLobby(true); return; }
     if (act === 'net-retry') {
       H.netFail = false;
       H.net.bootTries = 0;
@@ -656,10 +704,16 @@
     window.addEventListener('pagehide', release);
     window.addEventListener('beforeunload', release);
 
-    // ?host=1&room=8612 처럼 코드를 고정할 수 있다 (TV 북마크용)
+    // 주소에 방 코드가 없으면 마지막으로 쓰던 코드를 그대로 이어 쓴다 (새 코드가 튀어나오지 않게)
     const params = new URLSearchParams(location.search);
     const fixed = (params.get('room') || params.get('r') || '').trim();
-    H.start(/^\d{4}$/.test(fixed) ? fixed : null, { fixed: true });
+    let savedRoom = '';
+    try { savedRoom = localStorage.getItem('fpj_host_room') || ''; } catch (e) { savedRoom = ''; }
+    let code;
+    if (/^\d{4}$/.test(fixed)) code = fixed;
+    else if (/^\d{4}$/.test(savedRoom)) code = savedRoom;
+    else code = freshCode();
+    H.start(code, { fixed: true });
   };
 
   window.HostApp = H;

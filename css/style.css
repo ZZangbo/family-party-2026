@@ -138,14 +138,14 @@ h3{font-size:var(--t-sub)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(44,106,80,.5)}70%{box-shadow:0 0 0 8px rgba(44,106,80,0)}100%{box-shadow:0 0 0 0 rgba(44,106,80,0)}}
 
 /* ---------- lobby ---------- */
-.lobby{display:grid;grid-template-columns:1fr 1.05fr;gap:var(--gap);align-items:stretch;flex:1;min-height:0}
+.lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:var(--gap);align-items:stretch;flex:1;min-height:0}
 @media(max-width:1000px){.lobby{grid-template-columns:1fr}}
-.code-card{display:flex;flex-direction:column;justify-content:center;gap:var(--gap);text-align:center}
+.code-card{display:flex;flex-direction:column;justify-content:center;gap:clamp(6px,1.2vmin,14px);text-align:center;min-height:0;overflow:auto}
 .code-box{min-width:0}
 .code-label{font-size:var(--t-pill);font-weight:800;color:var(--ink-soft);letter-spacing:.14em}
-.code-digits{font-family:var(--display);font-size:clamp(96px,20vmin,300px);line-height:.95;color:var(--burgundy);letter-spacing:.06em;text-shadow:0 4px 0 #fff}
+.code-digits{font-family:var(--display);font-size:clamp(76px,16vmin,240px);line-height:.95;color:var(--burgundy);letter-spacing:.06em;text-shadow:0 4px 0 #fff}
 .qr-box{background:#fff;border-radius:20px;padding:clamp(6px,1vmin,14px);border:1px solid var(--line);line-height:0;margin:0 auto;width:fit-content}
-.qr-box canvas,.qr-box img{display:block;width:clamp(150px,28vmin,330px);height:auto}
+.qr-box canvas,.qr-box img{display:block;width:clamp(140px,23vmin,290px);height:auto}
 .join-url{font-size:var(--t-tiny);color:var(--ink-soft);word-break:break-all}
 .team-grid{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:1fr 1fr;gap:var(--gap);flex:1;align-content:stretch}
 .team-col{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);padding:clamp(10px,1.6vmin,22px);box-shadow:var(--shadow-sm);min-height:0;display:flex;flex-direction:column;gap:.3em}
@@ -565,3 +565,17 @@ body.mode-mc #app{padding:8px 10px max(14px,env(safe-area-inset-bottom));gap:8px
 @media(prefers-reduced-motion:reduce){
   *{animation-duration:.001s !important;transition-duration:.001s !important}
 }
+
+/* ---------- 🔍 초근접 사진 — 🎉 파티 참석자 모드 (TV에서 사진 올리기) ---------- */
+.party-wrap{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1.2vmin,14px);width:min(1200px,100%)}
+.party-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em}
+.party-note{font-size:var(--t-tiny);color:var(--ink-soft);line-height:1.45;max-width:56em}
+.party-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(110px,15vmin,180px),1fr));gap:clamp(6px,1vmin,14px);width:100%}
+.party-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:5px}
+.party-thumb{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background-repeat:no-repeat;cursor:crosshair}
+.party-cross{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(123,34,49,.65);pointer-events:none}
+.party-thumb .zoom-badge{font-size:11px;padding:1px 6px;left:4px;bottom:4px}
+.party-row{display:flex;gap:4px;align-items:center}
+.party-name{flex:1;min-width:0;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font-family:var(--font);color:var(--ink)}
+.party-empty{padding:1.4em;border:2px dashed rgba(123,34,49,.25);border-radius:16px;color:var(--ink-soft);font-size:var(--t-sub)}
+.mc-entry .mc-copy{font-size:var(--t-tiny);padding:.25em .6em;margin-top:.2em;width:fit-content}

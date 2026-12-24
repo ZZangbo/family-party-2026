@@ -227,8 +227,15 @@
   P.render = function (force) {
     if (!P.s) return;
     const key = computeKey();
-    if (!force && key === P.lastKey) { liveTick(); return; }
+    const skey = computeSoftKey();
+    if (!force && key === P.lastKey) {
+      // 구조는 그대로인데 힌트·확대 배율만 바뀐 경우: 화면을 통째로 다시 그리지 않고
+      // 그 부분만 바꾼다 (입력 중인 글자·누르고 있는 버저가 사라지지 않게)
+      if (skey !== P.lastSKey) { P.lastSKey = skey; softPatch(); }
+      liveTick(); return;
+    }
     P.lastKey = key;
+    P.lastSKey = skey;
     P.drawingBound = false;
     const app = document.getElementById('app');
     const me = P.me;
@@ -248,6 +255,21 @@
     }
     liveTick();
   };
+
+  function computeSoftKey() {
+    const s = P.s;
+    if (!s || !s.g || s.screen !== 'game') return '';
+    const g = s.g;
+    if (s.gameId === 'chosung') return (g.hints || []).join('|') + '#' + (g.pts || 0);
+    if (s.gameId === 'zoom') return (g.pct || 0) + '#' + (g.pts || 0);
+    return '';
+  }
+  function softPatch() {
+    const s = P.s;
+    if (!s || !s.g || s.screen !== 'game') return;
+    const V = VIEWS[s.gameId];
+    if (V && V.soft) { try { V.soft(P, s.g, P.me); } catch (e) {} }
+  }
 
   function computeKey() {
     const s = P.s, me = P.me;
@@ -406,6 +428,12 @@
         '<div class="small muted">' + U.esc(cfg.out || '다음 문제에서 다시 도전!') + '</div></div>';
     }
     if (g.buzzPid) {
+      if (g.buzzPid === me.pid) {
+        return '<div class="center"><div class="bz-big">🔔</div>' +
+          '<div class="bz-title">내가 도전!</div>' +
+          '<div class="small muted">정답을 말해 보세요. 진행자가 판정해요</div>' +
+          '<button class="buzz-btn lock" disabled><span>도전 중…</span></button></div>';
+      }
       return '<div class="center"><div class="bz-big">' + pidAv(P, g.buzzPid) + '</div>' +
         '<div class="bz-title">' + U.esc(pidName(P, g.buzzPid)) + ' 도전!</div>' +
         '<div class="small muted">TV에서 정답을 판정해요</div>' +
@@ -414,7 +442,7 @@
     return '<div class="pq">' + U.esc(cfg.title || '정답을 아세요?') + '</div>' +
       '<div class="pq-sub">' + (cfg.sub || '먼저 누른 한 명만 도전해요') + '</div>' +
       '<button class="buzz-btn" data-pl="buzz"><span>🔔 정답!</span></button>' +
-      '<div class="small muted center">' + U.esc(cfg.foot || '버저가 울리면 TV 소리가 잠깐 멈춰요') + '</div>';
+      '<div class="small muted center"' + (cfg.footId ? ' id="' + cfg.footId + '"' : '') + '>' + U.esc(cfg.foot || '버저가 울리면 TV 소리가 잠깐 멈춰요') + '</div>';
   }
   function rankPill(pts, rank) {
     if (!pts) return '<div class="pill hot big-pill">아쉬워요!</div>';
@@ -449,6 +477,8 @@
       return;
     }
     if (act === 'buzz') {
+      if (t.dataset.sent === '1') return;
+      t.dataset.sent = '1';
       P.net.send({ t: 'buzz' });
       U.sfx('buzz');
       t.disabled = true;
@@ -522,6 +552,9 @@
      🔍 줌아웃
      ============================================================ */
   VIEWS.zoom = {
+    soft: function (P, g) {
+      U.$$('[data-zoom-pct]').forEach(function (el) { el.textContent = g.pct + '%'; });
+    },
     pkey: function (P, g) {
       return [g.stage, g.mode || 'buzz', g.buzzPid || '-', (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
         (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
@@ -551,13 +584,13 @@
         }
         return '<div class="player-card">' +
           '<div class="pq">이 사진 속 물건은?</div>' +
-          '<div class="pq-sub">지금 ' + g.pct + '%만 보여요. 빨리 맞힐수록 높은 등수!<br>1등 100 · 2등 70 · 3등 50점</div>' +
+          '<div class="pq-sub">지금 <span data-zoom-pct>' + g.pct + '%</span>만 보여요. 빨리 맞힐수록 높은 등수!<br>1등 100 · 2등 70 · 3등 50점</div>' +
           '<div class="divider"></div>' +
           inputAnswer(P, 'zoom-in', '정답을 적어 주세요', '제출하기', lastSent(P, 'zoom', g.round)) + '</div>';
       }
       return '<div class="player-card">' + buzzBody(P, g, me, {
         title: '이 사진 속 물건은?',
-        sub: '지금 ' + g.pct + '%만 보여요. 먼저 누른 한 명만 도전!',
+        sub: '지금 <span data-zoom-pct>' + g.pct + '%</span>만 보여요. 먼저 누른 한 명만 도전!',
         foot: '정답이면 지금 단계 점수 ' + (g.pts || 100) + '점'
       }) + '</div>';
     }
@@ -615,9 +648,21 @@
   /* ============================================================
      🔤 초성
      ============================================================ */
+  function chosungHintsHtml(g) {
+    return (g.hints || []).map(function (h) {
+      return '<div class="pill" style="width:100%;justify-content:flex-start;margin-bottom:6px;white-space:normal;text-align:left">💡 ' + U.esc(h) + '</div>';
+    }).join('');
+  }
   VIEWS.chosung = {
+    // 힌트가 추가돼도 화면 전체를 다시 그리지 않는다 — 입력 중인 답·버저 누른 상태 유지
+    soft: function (P, g) {
+      const hb = document.getElementById('cs-hints');
+      if (hb) hb.innerHTML = chosungHintsHtml(g);
+      const fb = document.getElementById('cs-foot');
+      if (fb) fb.textContent = '버저 정답이면 지금 ' + (g.pts || 100) + '점 (힌트를 들을수록 점수가 줄어요)';
+    },
     pkey: function (P, g) {
-      return [g.stage, g.mode || 'buzz', g.hintStage, g.buzzPid || '-',
+      return [g.stage, g.mode || 'buzz', g.buzzPid || '-',
         (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
         (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
         g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-',
@@ -634,11 +679,7 @@
           '<div style="font-size:20px;font-weight:900;margin:4px 0">' + (mine.v ? U.esc(mine.v) : '(없음)') + '</div>' +
           rankPill(mine.pts, mine.rank) + '</div>';
       }
-      const hintBox = g.hints.length
-        ? '<div style="margin-top:10px">' + g.hints.map(function (h) {
-          return '<div class="pill" style="width:100%;justify-content:flex-start;margin-bottom:6px;white-space:normal;text-align:left">💡 ' + U.esc(h) + '</div>';
-        }).join('') + '</div>'
-        : '';
+      const hintBox = '<div id="cs-hints" style="margin-top:10px">' + chosungHintsHtml(g) + '</div>';
       const choseongBox = '<div class="center" style="font-family:var(--display);font-size:clamp(38px,12vw,54px);color:var(--burgundy);letter-spacing:.14em">' + U.esc(g.choseong) + '</div>';
 
       if (g.mode === 'order') {
@@ -664,6 +705,7 @@
         buzzBody(P, g, me, {
           title: '정답을 아세요?',
           sub: '먼저 누른 한 명만 도전해요',
+          footId: 'cs-foot',
           foot: '버저 정답이면 지금 ' + (g.pts || 100) + '점 (힌트를 들을수록 점수가 줄어요)'
         }) + '</div>';
     }

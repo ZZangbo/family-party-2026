@@ -204,7 +204,8 @@
     const era = H.g.era || 'all';
     const bad = H.g.badYt || [];
     const list = window.SONGS.filter(function (s) {
-      return (era === 'all' || s.era === era) && bad.indexOf(s.yt) < 0;
+      const eras = String(s.era || '').split(',');
+      return (era === 'all' || eras.indexOf(era) >= 0) && bad.indexOf(s.yt) < 0;
     });
     return list.length ? list : window.SONGS.filter(function (s) { return bad.indexOf(s.yt) < 0; });
   }
@@ -352,9 +353,14 @@
     /* 진행자(MC) 폰에만 보내는 비밀 정보 (참가자 pub 에는 안 들어감) */
     mcSecret: function (H) {
       const g = H.g;
+      const eraNames = (g.song ? String(g.song.era || '').split(',') : []).map(function (id) {
+        const e = (window.SONG_ERAS || []).find(function (x) { return x.id === id; });
+        return e ? e.label : id;
+      }).filter(Boolean).join(' · ');
       return {
         song: g.song ? { t: g.song.t, a: g.song.a, yt: g.song.yt, from: g.song.from || 0, era: g.song.era } : null,
         era: g.era,
+        eraLabel: eraNames,
         played: (g.played || []).slice(),
         pts: ptsFor(g),
         audioState: g.audioState,
@@ -505,7 +511,7 @@
       '<div class="tv-sub">전주 <b>1초</b>부터 들려줘요. 아는 노래가 나오면 폰의 <b>🔔 버저</b>를 누르세요!<br>' +
       '가장 먼저 누른 한 명만 도전하고, 들은 길이가 짧을수록 점수가 커요 (1초 150 · 30초 50)</div>' +
       '<div class="row wrap-row" style="justify-content:center;gap:.6em;max-width:1100px">' + eras + '</div>' +
-      '<div class="tv-sub" style="font-size:var(--t-small);color:var(--ink-soft)">게임을 시작하면 유명 가요·팝송·캐럴 중에서 골라 나와요</div>';
+      '<div class="tv-sub" style="font-size:var(--t-small);color:var(--ink-soft)">2020년대 K-POP·10대 인기곡, 레전드 팝송·캐럴·가요 중에서 골라 나와요 (총 ' + (window.SONGS || []).length + '곡)</div>';
   }
 
   function tvPlay(H, el) {
