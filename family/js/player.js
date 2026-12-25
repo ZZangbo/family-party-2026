@@ -117,7 +117,7 @@
     if (!sid) { sid = 'p' + U.uid(10); try { sessionStorage.setItem('fpj3_pid', sid); } catch (e) {} }
     P.pid = sid;
     P.state = 'connect';
-    renderConnect('방에 연결하는 중…');
+    renderConnect(NET.stageText('signal', { room: P.room }));
 
     if (!P.net) {
       P.net = new NET.PlayerNet({
@@ -128,9 +128,15 @@
           syncClock();
         },
         onData: onHostData,
-        onSearching: function () {
+        onStage: function (stage, info) {
           if (P.net && P.net.localMode) return;
-          renderConnect('TV 화면의 방 코드를 확인하는 중…');
+          const msg = NET.stageText(stage, info);
+          if (P.state === 'play') {
+            // 게임 중 끊김 — 화면 위에 단계/재시도 안내 (포기하면 새로고침 버튼)
+            renderOverlay(msg, stage === 'giveup');
+          } else if (P.state === 'connect') {
+            renderConnect(msg, stage === 'giveup');
+          }
         },
         onUnavailable: function () {
           if (P.net && P.net.localMode) return;
@@ -143,7 +149,8 @@
           if (P.state === 'play') renderOverlay('다시 연결하는 중…');
         },
         onGiveUp: function () {
-          renderOverlay('연결이 끊겼어요. 새로고침해 주세요.', true);
+          if (P.state === 'play') renderOverlay('연결이 끊겼어요. 새로고침해 주세요.', true);
+          else renderConnect('연결이 끊겼어요. 새로고침해 주세요.', true);
         }
       });
     }
@@ -158,11 +165,13 @@
     }
   }
 
-  function renderConnect(msg) {
+  function renderConnect(msg, reload) {
     document.getElementById('app').innerHTML =
       '<div class="waiting"><div class="big-emoji">📡</div>' +
       '<div class="msg">' + U.esc(msg) + '</div>' +
-      '<div class="small muted">방 코드 ' + U.esc(P.room) + '</div></div>';
+      '<div class="small muted">방 코드 ' + U.esc(P.room) + '</div>' +
+      (reload ? '<button class="btn btn-primary" id="p-reload" style="margin-top:16px" onclick="location.reload()">새로고침</button>' : '') +
+      '</div>';
   }
 
   let overlay = null;

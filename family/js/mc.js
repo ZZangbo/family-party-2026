@@ -56,18 +56,20 @@
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
   }
 
-  function renderConnect(msg) {
+  function renderConnect(msg, reload) {
     document.getElementById('app').innerHTML =
       '<div class="waiting"><div class="big-emoji">🎤</div>' +
         '<div class="msg">' + esc(msg || 'TV 방에 연결하는 중…') + '</div>' +
-        '<div class="small muted">방 코드 ' + esc(MC.room) + ' · TV 화면이 켜져 있어야 해요</div></div>';
+        '<div class="small muted">방 코드 ' + esc(MC.room) + ' · TV 화면이 켜져 있어야 해요</div>' +
+        (reload ? '<button class="mc-btn mc-primary mc-big" id="mc-reload" style="margin-top:16px" onclick="location.reload()">새로고침</button>' : '') +
+      '</div>';
   }
 
   function connect() {
     MC.screen = 'connect';
     MC.s = null;
     MC.lastKey = '';
-    renderConnect('TV 방에 연결하는 중…');
+    renderConnect(NET.stageText('signal', { room: MC.room }));
     if (!MC.net) {
       MC.net = new NET.PlayerNet({
         joinInfo: function () { return { name: '진행자', avatar: 'santa', team: 1, role: 'mc' }; },
@@ -81,12 +83,15 @@
           if (MC.s) { MC.lastKey = ''; render(); }
           else renderConnect('다시 연결하는 중…');
         },
-        onSearching: function () {
+        onStage: function (stage, info) {
           if (MC.net && MC.net.localMode) return;
-          if (!MC.s) renderConnect('TV 화면의 방 코드를 확인하는 중…');
+          const msg = NET.stageText(stage, info);
+          if (stage === 'giveup') { MC.connected = false; renderConnect(msg, true); return; }
+          if (!MC.s) renderConnect(msg);
         },
         onGiveUp: function () {
-          renderConnect('연결이 끊겼어요. 새로고침해 주세요.');
+          MC.connected = false;
+          renderConnect('연결이 끊겼어요. 새로고침해 주세요.', true);
         }
       });
     }
