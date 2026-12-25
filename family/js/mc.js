@@ -161,6 +161,15 @@
     }).join(' ') + '</div>';
   }
 
+  function allOutNote(sec) {
+    if (!sec || !sec.allOut) return '';
+    return '<div class="mc-allout">😅 <b>전원 오답!</b><br>🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 ⏭ <b>정답 공개</b></div>';
+  }
+  function reopenBtn(sec) {
+    if (!sec || !sec.wrong || !sec.wrong.length) return '';
+    return btn('🔄 전원 기회 다시 열기', 'reopen', { cls: 'mc-gold mc-big' });
+  }
+
   function challengerCard(st, pid, pts) {
     const p = findPlayer(st, pid);
     return '<div class="mc-buzz">' +
@@ -285,12 +294,14 @@
   function songPanel(st, g, sec) {
     if (g.stage === 'setup') {
       const eras = window.SONG_ERAS || [{ id: 'all', label: '전체' }];
-      return '<div class="mc-card"><div class="mc-h2">노래 종류 선택</div><div class="mc-chips">' +
+      const sel = Array.isArray(sec.eras) ? sec.eras : [];
+      return '<div class="mc-card"><div class="mc-h2">노래 종류 선택 <small>· 여러 개 함께 고르기</small></div><div class="mc-chips">' +
         eras.map(function (e) {
-          const on = (sec.era || 'all') === e.id;
+          const on = e.id === 'all' ? !sel.length : sel.indexOf(e.id) >= 0;
           return '<button class="mc-chip' + (on ? ' on' : '') + '" data-mc-act="era" data-mc-ds="' + esc(JSON.stringify({ era: e.id })) + '">' + (on ? '✓ ' : '') + esc(e.label) + '</button>';
         }).join('') +
-        '</div>' + btn('🎵 게임 시작', 'begin', { cls: 'mc-primary mc-big' }) + '</div>';
+        '</div><div class="mc-note">여러 장르를 함께 켜 두면 그 장르들을 한데 섞어서 출제해요. <b>전체</b>를 누르면 모든 곡에서 섞어요.</div>' +
+        btn('🎵 게임 시작', 'begin', { cls: 'mc-primary mc-big' }) + '</div>';
     }
     if (g.stage === 'done') {
       return '<div class="mc-card center"><div class="mc-hero-emoji">🎉</div><div class="mc-hero-title">노래 맞추기 끝!</div>' +
@@ -319,7 +330,7 @@
     if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, sec.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-h2">인트로 재생</div><div class="mc-chips">' +
       [1, 3, 5, 10, 30].map(function (s) {
@@ -329,7 +340,7 @@
       btn('▶ TV 소리 켜기', 'resume', { cls: 'mc-ghost' }) +
       btn('⏭ 다른 곡', 'skip', { cls: 'mc-ghost' }) +
       btn('⏭ 정답 공개·패스', 'reveal', { cls: 'mc-ghost' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -376,12 +387,12 @@
     } else if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, g.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-chips" style="margin-top:8px">' +
       btn('🔍 조금 더 넓게 → ' + (sec.nextPct ? sec.nextPct + '%' : '끝'), 'step', { cls: 'mc-ghost', disabled: sec.nextPct == null }) +
       btn('⏭ 정답 공개', 'reveal', { cls: 'mc-primary' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -425,12 +436,12 @@
     } else if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, g.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-chips" style="margin-top:8px">' +
       btn('💡 힌트 한 개 더', 'hint', { cls: 'mc-ghost', disabled: g.hintStage >= g.hintTotal }) +
       btn('⏭ 정답 공개', 'reveal', { cls: 'mc-primary' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -627,7 +638,8 @@
       '<div class="mc-note">룰렛 판은 TV 화면에 보여요. 여기서 대상과 돌리기를 제어해요.</div>' +
       sel('mc-rtarget', '돌릴 대상', [['random', '🎲 아무나 (랜덤)']].concat(opts), cur);
     if (g.result) {
-      h += '<div class="mc-win">' + esc(g.result.targetLabel) + ' → ' + esc(g.result.label) + (g.applied ? ' (반영 완료)' : '') + '</div>';
+      h += '<div class="mc-win">' + esc(g.result.targetLabel) + ' → ' + esc(g.result.label) + (g.applied ? ' (반영 완료)' : '') +
+        (g.result.explain ? '<div class="mc-note">' + esc(g.result.explain) + '</div>' : '') + '</div>';
     }
     h += '<div class="mc-chips" style="margin-top:8px">';
     if (g.result && !g.applied) h += btn('점수에 반영하기', 'applyNow', { cls: 'mc-ok' });

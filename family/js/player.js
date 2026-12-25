@@ -24,6 +24,7 @@
   const LS_NAME = 'fpj3_name';
   const LS_AV = 'fpj3_avatar';
   const LS_TEAM = 'fpj3_team';
+  const LS_PID = 'fpj3_pid';
 
   /* ------------------------------------------------ boot */
   P.boot = function (room) {
@@ -109,13 +110,53 @@
   }
 
   /* ------------------------------------------------ connect */
+  /* 참가자 id
+     · 같은 탭 새로고침 → sessionStorage 의 pid 그대로 (기존 점수 유지)
+     · 새 탭·QR 다시 찍기·브라우저 재시작 → 같은 방·같은 이름으로 localStorage 에 기억해 둔 pid 로 되찾는다
+       (TV 호스트도 같은 이름·오프라인이면 기존 점수를 이어받게 되어 있어 이중 안전장치)
+     · ?pid=xxxx URL 로 특정 id 를 지정할 수 있고,
+       ?same-device=1 이면 공유 저장소를 쓰지 않고 탭마다 새 id (같은 기기에서 여러 명 테스트용) */
+  function pidFor(room, name) {
+    const qs = new URLSearchParams(location.search);
+    const force = (qs.get('pid') || '').trim();
+    if (/^[A-Za-z0-9_-]{4,24}$/.test(force)) {
+      try { sessionStorage.setItem(LS_PID, force); } catch (e) {}
+      return force;
+    }
+    const sameDevice = qs.get('same-device') === '1' || qs.get('sameDevice') === '1';
+    let sid = null;
+    try { sid = sessionStorage.getItem(LS_PID); } catch (e) { sid = null; }
+    if (sid) return sid;
+    const norm = String(name || '').toLowerCase().replace(/\s+/g, '');
+    const key = LS_PID + ':' + room + ':' + norm;
+    if (!sameDevice) {
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved && /^[A-Za-z0-9_-]{4,24}$/.test(saved)) {
+          sessionStorage.setItem(LS_PID, saved);
+          return saved;
+        }
+      } catch (e) {}
+    }
+    sid = 'p' + U.uid(10);
+    try { sessionStorage.setItem(LS_PID, sid); } catch (e) {}
+    if (!sameDevice) { try { localStorage.setItem(key, sid); } catch (e) {} }
+    return sid;
+  }
+  function rememberPid() {
+    if (!P.pid || !P.room) return;
+    try {
+      if (sessionStorage.getItem(LS_PID) !== P.pid) sessionStorage.setItem(LS_PID, P.pid);
+    } catch (e) {}
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('same-device') === '1' || qs.get('sameDevice') === '1') return;
+    const norm = String((P.joinInfo && P.joinInfo.name) || '').toLowerCase().replace(/\s+/g, '');
+    try { localStorage.setItem(LS_PID + ':' + P.room + ':' + norm, P.pid); } catch (e) {}
+  }
+
   function connect(name, avatar, team) {
     P.joinInfo = { name: name, avatar: avatar, team: team };
-    // 탭(기기)마다 고유한 참가자 id — 같은 기기에서 두 명이 접속해도 섞이지 않는다.
-    var sid = null;
-    try { sid = sessionStorage.getItem('fpj3_pid'); } catch (e) { sid = null; }
-    if (!sid) { sid = 'p' + U.uid(10); try { sessionStorage.setItem('fpj3_pid', sid); } catch (e) {} }
-    P.pid = sid;
+    P.pid = pidFor(P.room, name);
     P.state = 'connect';
     renderConnect(NET.stageText('signal', { room: P.room }));
 
@@ -191,6 +232,7 @@
   function onHostData(msg) {
     if (msg.t === 'hi') {
       P.pid = msg.pid || P.pid;
+      rememberPid();
       if (P.net && P.net.joinedOk) P.net.joinedOk();
       P.s = msg.s;
       P.me = pickMe();
@@ -245,6 +287,7 @@
     }
     P.lastKey = key;
     P.lastSKey = skey;
+    saveDrawDraft();          // 캔버스가 다시 그려져도 그린 그림이 사라지지 않게 초안 저장
     P.drawingBound = false;
     const app = document.getElementById('app');
     const me = P.me;
@@ -434,7 +477,9 @@
     }
     if ((g.locked || []).indexOf(me.pid) >= 0) {
       return '<div class="center"><div class="bz-big">😅</div><div class="bz-title">이번엔 아웃</div>' +
-        '<div class="small muted">' + U.esc(cfg.out || '다음 문제에서 다시 도전!') + '</div></div>';
+        '<div class="small muted">' + U.esc(cfg.out || '다음 문제에서 다시 도전!') + '</div>' +
+        (g.allOut ? '<div class="pill gold big-pill" style="margin-top:8px">😅 전원 오답! 진행자가 기회를 다시 열 수 있어요</div>' : '') +
+        '</div>';
     }
     if (g.buzzPid) {
       if (g.buzzPid === me.pid) {
@@ -528,7 +573,7 @@
   VIEWS.song = {
     pkey: function (P, g) {
       return [g.stage, g.buzzPid || '-', (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
-        g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-'].join(':');
+        g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-', g.allOut ? 'A' : '-'].join(':');
     },
     ph: function (P, g, me) {
       if (g.stage === 'setup') return waitingCard('진행자가 곡을 고르는 중…');
@@ -568,7 +613,7 @@
       return [g.stage, g.mode || 'buzz', g.buzzPid || '-', (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
         (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
         g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-',
-        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-'].join(':');
+        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-', g.allOut ? 'A' : '-'].join(':');
     },
     ph: function (P, g, me) {
       if (g.stage === 'setup' || g.stage === 'photoSetup') return waitingCard('진행자가 사진을 고르는 중…');
@@ -675,7 +720,7 @@
         (g.locked || []).indexOf(P.pid) >= 0 ? 'L' : '-',
         (g.okPids || []).indexOf(P.pid) >= 0 ? 'O' : '-',
         g.winner ? (g.winner.pid === P.pid ? 'W' : 'w') : '-',
-        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-'].join(':');
+        g.subs.indexOf(P.pid) >= 0 ? 'S' : '-', g.allOut ? 'A' : '-'].join(':');
     },
     ph: function (P, g, me) {
       if (g.stage === 'setup') return waitingCard('진행자가 문제를 고르는 중…');
@@ -853,7 +898,8 @@
           }).join('') +
           '<button class="btn btn-sm" id="draw-undo">↶</button>' +
           '<button class="btn btn-sm" id="draw-clear">지우기</button></div>' +
-          '<button class="btn btn-primary btn-block btn-lg" style="margin-top:8px" id="draw-send">제출하기</button></div>';
+          '<button class="btn btn-primary btn-block btn-lg" style="margin-top:8px" id="draw-send">제출하기</button>' +
+          '<div class="small muted center" id="draw-state" style="margin-top:6px">다 그렸으면 제출하기! 시간 안에 내면 갤러리에 올라가요</div></div>';
       }
       if (g.stage === 'gallery' || g.stage === 'vote') {
         const voted = (g.stage === 'vote' ? (g.votedSubs || []) : g.subs).indexOf(me.pid) >= 0;
@@ -907,11 +953,24 @@
 
   /* ============================================================
      그림판
+     · touch-action:none + touchmove preventDefault → 그리다 화면이 스크롤·새로고침되지 않는다
+     · 같은 라운드에서 화면이 다시 그려져도 초안(P.drawDraft)을 되살린다 — 캔버스가 하얗게 리셋되지 않음
+     · 제출 버튼: 빈 캔버스는 거르고, 누르면 '제출 중…'으로 잠근다. 전송이 실패하거나 3초 안에
+       호스트 확인(내가 subs 에 들어옴)이 없을 때만 다시 누를 수 있게 풀어 준다
      ============================================================ */
+  function saveDrawDraft() {
+    const g = P.s && P.s.g;
+    if (!P.s || P.s.gameId !== 'drawing' || !g || g.stage !== 'draw') return;
+    const cv = document.getElementById('draw-cv');
+    if (!cv || !P.drawInk) return;
+    try { P.drawDraft = { round: g.round, img: cv.toDataURL('image/png') }; } catch (e) {}
+  }
+
   function initCanvas(P) {
     const cv = document.getElementById('draw-cv');
     if (!cv || P.drawingBound) return;
     P.drawingBound = true;
+    const round = P.s.g.round;
     const ctx = cv.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, cv.width, cv.height);
@@ -922,24 +981,36 @@
     let drawing = false;
     let last = null;
     const stack = [];
+    P.drawInk = (P.drawInkRound === round) && !!P.drawInk;
+    // 같은 라운드에서 다시 그려진 캔버스 — 초안을 되살린다 (다시 세팅되는 것처럼 보이지 않게)
+    if (P.drawDraft && P.drawDraft.round === round && P.drawDraft.img) {
+      const im = new Image();
+      im.onload = function () { try { ctx.drawImage(im, 0, 0, cv.width, cv.height); } catch (e) {} };
+      im.src = P.drawDraft.img;
+      P.drawInk = true;
+      P.drawInkRound = round;
+    }
 
     function pos(e) {
       const r = cv.getBoundingClientRect();
-      const t = e.touches ? e.touches[0] : e;
+      const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
       return {
         x: (t.clientX - r.left) / r.width * cv.width,
         y: (t.clientY - r.top) / r.height * cv.height
       };
     }
     function start(e) {
+      if (e.type === 'mousedown' && e.button !== 0) return;
+      if (e.type === 'touchstart' && e.touches && e.touches.length > 1) return;   // 두 손가락은 무시
       e.preventDefault();
       drawing = true;
       last = pos(e);
-      stack.push(ctx.getImageData(0, 0, cv.width, cv.height));
+      try { stack.push(ctx.getImageData(0, 0, cv.width, cv.height)); } catch (err) {}
       if (stack.length > 12) stack.shift();
     }
     function move(e) {
       if (!drawing) return;
+      if (e.type === 'touchmove' && e.touches && e.touches.length > 1) return;
       e.preventDefault();
       const p = pos(e);
       ctx.beginPath();
@@ -947,8 +1018,16 @@
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
       last = p;
+      P.drawInk = true;
+      P.drawInkRound = round;
     }
-    function end(e) { drawing = false; }
+    function end() {
+      if (!drawing) return;
+      drawing = false;
+      if (P.drawInk) {
+        try { P.drawDraft = { round: round, img: cv.toDataURL('image/png') }; } catch (err) {}
+      }
+    }
 
     cv.addEventListener('mousedown', start);
     cv.addEventListener('mousemove', move);
@@ -956,6 +1035,7 @@
     cv.addEventListener('touchstart', start, { passive: false });
     cv.addEventListener('touchmove', move, { passive: false });
     cv.addEventListener('touchend', end);
+    cv.addEventListener('touchcancel', end);
 
     const tools = document.getElementById('draw-tools');
     if (tools) {
@@ -968,26 +1048,74 @@
         }
         if (e.target.id === 'draw-undo' && stack.length) {
           ctx.putImageData(stack.pop(), 0, 0);
+          P.drawInk = true; P.drawInkRound = round;
+          try { P.drawDraft = { round: round, img: cv.toDataURL('image/png') }; } catch (err) {}
           return;
         }
         if (e.target.id === 'draw-clear') {
-          stack.push(ctx.getImageData(0, 0, cv.width, cv.height));
+          try { stack.push(ctx.getImageData(0, 0, cv.width, cv.height)); } catch (err) {}
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, cv.width, cv.height);
+          P.drawInk = false; P.drawInkRound = 0; P.drawDraft = null;
           return;
         }
       });
     }
+
     const send = document.getElementById('draw-send');
     if (send) {
       send.addEventListener('click', function () {
-        const small = document.createElement('canvas');
-        small.width = 400; small.height = 400;
-        small.getContext('2d').drawImage(cv, 0, 0, 400, 400);
-        const url = small.toDataURL('image/jpeg', 0.72);
-        P.net.send({ t: 'draw', img: url });
-        P.drawingBound = false;
+        const g = P.s && P.s.g;
+        if (!P.net || !g || g.stage !== 'draw') return;
+        if (P.drawSending && P.drawSending.round === round) return;   // 이미 제출 중 — 중복 클릭 무시
+        if (P.drawSending && P.drawSending.round === g.round) return;
+        if (!P.drawInk) {
+          U.toast('먼저 그림을 그려 주세요', 'warn');
+          const st = document.getElementById('draw-state');
+          if (st) st.textContent = '캔버스에 손가락으로 먼저 그려 주세요';
+          return;
+        }
+        // 전송용 작은 그림: 최대 480px JPEG 0.65 (가볍고 빨리 도착)
+        let url = '';
+        try {
+          const small = document.createElement('canvas');
+          small.width = 480; small.height = 480;
+          const sctx = small.getContext('2d');
+          sctx.fillStyle = '#fff';
+          sctx.fillRect(0, 0, 480, 480);
+          sctx.drawImage(cv, 0, 0, 480, 480);
+          url = small.toDataURL('image/jpeg', 0.65);
+        } catch (err) { url = ''; }
+        if (!url || url.indexOf('data:image/') !== 0) {
+          U.toast('그림을 저장하지 못했어요. 다시 한 번 눌러 주세요', 'warn');
+          return;
+        }
+        send.disabled = true;
+        send.textContent = '제출 중…';
+        const st = document.getElementById('draw-state');
+        if (st) st.textContent = 'TV로 보내는 중…';
+        const okSent = P.net.send({ t: 'draw', img: url, round: round });
+        if (!okSent) {
+          send.disabled = false;
+          send.textContent = '제출하기';
+          if (st) st.textContent = '연결을 다시 맞추는 중이에요. 잠시 뒤 한 번 더 눌러 주세요';
+          return;
+        }
+        P.drawSending = { round: round, at: Date.now() };
+        P.drawDraft = null;
         U.sfx('ding');
+        // 3초 안에 호스트 확인(내가 subs 에 들어옴)이 없으면 다시 누를 수 있게 푼다
+        setTimeout(function () {
+          if (!P.drawSending || P.drawSending.round !== round) return;
+          const gg = P.s && P.s.g;
+          if (gg && gg.stage === 'draw' && (gg.subs || []).indexOf(P.pid) >= 0) return;   // 도착 확인
+          if (!gg || gg.stage !== 'draw') return;
+          P.drawSending = null;
+          const b = document.getElementById('draw-send');
+          if (b) { b.disabled = false; b.textContent = '다시 제출하기'; }
+          const s2 = document.getElementById('draw-state');
+          if (s2) s2.textContent = '아직 도착하지 않았어요 — 한 번 더 눌러 주세요';
+        }, 3000);
       });
     }
     P.drawingBoundRef = cv;

@@ -73,6 +73,23 @@
     H.bump();
   }
 
+  /* ---------------- 전원 아웃 → 기회 다시 열기 ---------------- */
+  function allOutOf(H) {
+    const g = H.g;
+    const act = H.active();
+    return act.length > 0 && act.every(function (p) { return !!(g.locked && g.locked[p.pid]); });
+  }
+  function reopenAll(H) {
+    const g = H.g;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.buzzPid = null;
+    g.buzzHint = null;
+    U.sfx('pop');
+    U.toast('🔄 기회를 다시 열었어요 — 전원 다시 도전!', 'ok', 2400);
+    H.bump();
+  }
+
   G.chosung = {
     meta: M,
 
@@ -126,6 +143,7 @@
         buzzPid: g.buzzPid || null,
         locked: Object.keys(g.locked || {}),
         winner: g.winner || null,
+        allOut: allOutOf(H),
         revealed: rev,
         answer: rev && g.q ? g.q.a[0] : null,
         rows: rows
@@ -149,6 +167,7 @@
         choseong: g.q ? g.q.c : '',
         answerRows: rows,
         wrong: (g.wrongOrder || []).slice(),
+        allOut: allOutOf(H),
         applied: !!g.applied
       };
     },
@@ -214,6 +233,7 @@
         '<button class="btn" data-ctl="hint">💡 힌트 한 개 더</button><span class="spacer"></span>' +
         '<button class="btn btn-forest btn-lg" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + buzzPts(g) + '점)</button>' +
         '<button class="btn" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다음 사람)</button>' +
+        '<button class="btn btn-gold" data-ctl="reopen"' + ((g.wrongOrder || []).length ? '' : ' disabled') + '>🔄 전원 기회 다시 열기</button>' +
         '<button class="btn btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
@@ -240,6 +260,7 @@
       }
       if (act === 'right') { judge(H, true); return; }
       if (act === 'wrong') { judge(H, false); return; }
+      if (act === 'reopen') { reopenAll(H); return; }
       if (act === 'reveal') { g.stage = 'reveal'; H.bump(); U.sfx('ding'); return; }
       if (act === 'apply') {
         let n = 0;
@@ -331,6 +352,13 @@
         '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>';
     }
     const n = (g.wrongOrder || []).length;
+    if (n && allOutOf(H)) {
+      return '<div class="buzz-wait allout">😅 <b>전원 오답!</b>' +
+        '<div class="allout-sub">🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 <b>정답 공개</b></div>' +
+        '<div class="allout-btns">' +
+        '<button class="btn btn-gold btn-lg" data-ctl="reopen">🔄 기회 다시 열기</button>' +
+        '<button class="btn btn-ghost btn-lg" data-ctl="reveal">⏭ 정답 공개</button></div></div>';
+    }
     return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
       (n ? '<div class="tv-sub">' + n + '명은 이번 문제에서 아웃</div>' : '') + '</div>';
   }

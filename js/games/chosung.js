@@ -71,6 +71,23 @@
     H.bump();
   }
 
+  /* ---------------- 전원 아웃 → 기회 다시 열기 ---------------- */
+  function allOutOf(H) {
+    const g = H.g;
+    const act = H.active();
+    return act.length > 0 && act.every(function (p) { return !!(g.locked && g.locked[p.pid]); });
+  }
+  function reopenAll(H) {
+    const g = H.g;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.buzzPid = null;
+    g.buzzHint = null;
+    U.sfx('pop');
+    U.toast('🔄 기회를 다시 열었어요 — 전원 다시 도전!', 'ok', 2400);
+    H.bump();
+  }
+
   G.chosung = {
     meta: M,
 
@@ -113,6 +130,7 @@
         total: g.total,
         tier: g.tier,
         choseong: g.q ? g.q.c : '',
+        category: g.q ? g.q.cat : '',
         hints: g.q ? g.q.h.slice(0, g.hintStage) : [],
         hintStage: g.hintStage,
         hintTotal: g.q ? g.q.h.length : 0,
@@ -123,6 +141,7 @@
         buzzPid: g.buzzPid || null,
         locked: Object.keys(g.locked || {}),
         winner: g.winner || null,
+        allOut: allOutOf(H),
         revealed: rev,
         answer: rev && g.q ? g.q.a[0] : null,
         rows: rows
@@ -143,8 +162,10 @@
         answersAll: g.q ? g.q.a.slice() : [],
         hintsAll: g.q ? g.q.h.slice() : [],
         choseong: g.q ? g.q.c : '',
+        category: g.q ? g.q.cat : '',
         answerRows: rows,
         wrong: (g.wrongOrder || []).slice(),
+        allOut: allOutOf(H),
         applied: !!g.applied
       };
     },
@@ -210,6 +231,7 @@
         '<button class="btn" data-ctl="hint">💡 힌트 한 개 더</button><span class="spacer"></span>' +
         '<button class="btn btn-forest btn-lg" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + buzzPts(g) + '점)</button>' +
         '<button class="btn" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다음 사람)</button>' +
+        '<button class="btn btn-gold" data-ctl="reopen"' + ((g.wrongOrder || []).length ? '' : ' disabled') + '>🔄 전원 기회 다시 열기</button>' +
         '<button class="btn btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
@@ -236,6 +258,7 @@
       }
       if (act === 'right') { judge(H, true); return; }
       if (act === 'wrong') { judge(H, false); return; }
+      if (act === 'reopen') { reopenAll(H); return; }
       if (act === 'reveal') { g.stage = 'reveal'; H.bump(); U.sfx('ding'); return; }
       if (act === 'apply') {
         let n = 0;
@@ -327,6 +350,13 @@
         '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>';
     }
     const n = (g.wrongOrder || []).length;
+    if (n && allOutOf(H)) {
+      return '<div class="buzz-wait allout">😅 <b>전원 오답!</b>' +
+        '<div class="allout-sub">🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 <b>정답 공개</b></div>' +
+        '<div class="allout-btns">' +
+        '<button class="btn btn-gold btn-lg" data-ctl="reopen">🔄 기회 다시 열기</button>' +
+        '<button class="btn btn-ghost btn-lg" data-ctl="reveal">⏭ 정답 공개</button></div></div>';
+    }
     return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
       (n ? '<div class="tv-sub">' + n + '명은 이번 문제에서 아웃</div>' : '') + '</div>';
   }
@@ -343,7 +373,7 @@
     const g = H.g;
     el.innerHTML =
       '<div class="tv-title">🔤 초성·연상 퀴즈</div>' +
-      '<div class="tv-sub">초성만 보고 정답을 맞혀요. 막히면 힌트를 하나씩!<br>' +
+      '<div class="tv-sub">초성만 보고 정답을 맞혀요. 문제를 열면 <b>큰 카테고리</b>가 첫 힌트로 먼저 보이고, 막히면 설명 힌트를 하나씩!<br>' +
       '버저는 힌트를 적게 들을수록 높은 점수 (<b>힌트 0개 100점</b> → 3개 30점)</div>' +
       modeTabs(g) +
       '<div class="setup-grid" style="margin-top:6px">' +
@@ -356,11 +386,15 @@
       (g.mode === 'order'
         ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
         : '가장 먼저 버저를 누른 한 명이 도전해요') +
-      '<br>단어는 초등학교 2학년도 아는 과일·간식·동물·학교 물건·놀이로 준비했어요</div>';
+      '<br>단어는 초등학교 2학년도 아는 과일·간식·동물·물건·장소·놀이·계절 ' + (window.CHOSUNG || []).length + '문제 — 카테고리가 첫 힌트예요</div>';
   }
 
   function tvPlay(H, el) {
     const g = H.g;
+    /* 첫 힌트 = 큰 카테고리 (문제 출제 직후부터 항상 표시) */
+    const catCard = '<div class="ans-card ok" style="cursor:default;border-color:rgba(201,162,39,.8)">' +
+      '<div class="mark">📂</div>' +
+      '<div class="val" style="font-size:var(--t-body)"><b>' + U.esc(g.q.cat) + '</b> · 큰 카테고리</div></div>';
     const hints = g.q.h.map(function (h, i) {
       return '<div class="ans-card ' + (i < g.hintStage ? 'ok' : 'no') + '" style="cursor:default">' +
         '<div class="mark">' + (i < g.hintStage ? '💡' : '❓') + '</div>' +
@@ -371,9 +405,10 @@
       '<span class="pill gold big-pill">' + g.round + ' / ' + g.total + ' 문제</span>' +
       '<span class="pill big-pill">힌트 ' + g.hintStage + ' / ' + g.q.h.length + '</span>' +
       '<span class="pill big-pill">' + (g.mode === 'order' ? '⌨️ 선착순 입력' : '🔔 스피드 버저') + '</span></div>' +
+      '<div class="tv-sub" style="margin:0;font-size:var(--t-sub);color:var(--ink-soft)">📂 카테고리 <b style="color:var(--burgundy)">' + U.esc(g.q.cat) + '</b></div>' +
       '<div class="tv-huge" style="letter-spacing:.12em;font-size:clamp(56px,9vmin,150px);color:var(--burgundy)">' +
       U.esc(g.q.c) + '</div>' +
-      '<div class="row wrap-row" style="justify-content:center;gap:10px;max-width:1100px">' + hints + '</div>' +
+      '<div class="row wrap-row" style="justify-content:center;gap:10px;max-width:1200px">' + catCard + hints + '</div>' +
       '<div id="cs-buzz"></div>' +
       '<div class="stat-row" id="cs-live"></div>';
     G.chosung.refresh(H);
@@ -408,7 +443,7 @@
     el.innerHTML =
       '<div class="small" style="letter-spacing:.3em;color:var(--ink-soft);font-weight:800">정답</div>' +
       '<div class="tv-answer">' + U.esc(g.q.a[0]) + '</div>' +
-      '<div class="tv-sub">' + U.esc(g.q.c) + ' · ' + U.esc(g.q.h[0]) + '</div>' +
+      '<div class="tv-sub">📂 ' + U.esc(g.q.cat) + ' · ' + U.esc(g.q.c) + ' · ' + U.esc(g.q.h[0]) + '</div>' +
       (winP ? '<div class="tv-sub" style="margin-top:.2em">🔔 ' + U.esc(winP.name) + ' +' + g.winner.pts + '점 · 힌트 ' + g.hintStage + '개</div>' : '') +
       (firstP ? '<div class="tv-sub" style="margin-top:.2em">🥇 ' + U.esc(firstP.name) + ' +' + ptsFor(g, firstP.pid) + '점</div>' : '') +
       '<div class="ans-grid">' + cards + '</div>';

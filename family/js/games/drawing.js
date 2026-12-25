@@ -17,6 +17,7 @@
     g.prompt = U.pick(window.DRAW_PROMPTS.filter(function (p) { return (g.used || []).indexOf(p) < 0; })) || '자유 주제';
     g.used = (g.used || []).concat([g.prompt]);
     g.endsAt = Date.now() + g.seconds * 1000;
+    g.graceUntil = 0;
     H.lastSig = '';
     H.bump();
     countdown(H);
@@ -34,8 +35,14 @@
       const pr = document.getElementById('draw-progress');
       if (pr) pr.style.width = Math.max(0, 100 - left / (H.g.seconds * 1000) * 100) + '%';
       if (left <= 0) {
-        H.clearTimer();
-        if (H.g.stage === 'draw') { H.g.stage = 'gallery'; U.sfx('ding'); H.bump(); }
+        const gg = H.g;
+        if (gg.stage === 'draw') {
+          // 마지막 순간에 누른 제출이 도착할 여유(1.5초)를 준 뒤 갤러리로 넘어간다
+          if (!gg.graceUntil) gg.graceUntil = Date.now() + 1500;
+          if (Date.now() < gg.graceUntil) return;
+          H.clearTimer();
+          gg.stage = 'gallery'; U.sfx('ding'); H.bump();
+        } else H.clearTimer();
       }
     };
     tick();
@@ -209,7 +216,7 @@
         newRound(H);
         return;
       }
-      if (act === 'toGallery') { H.clearTimer(); g.stage = 'gallery'; H.bump(); return; }
+      if (act === 'toGallery') { H.clearTimer(); if (g.stage === 'draw') g.stage = 'gallery'; H.bump(); return; }
       if (act === 'toVote') { g.stage = 'vote'; H.bump(); return; }
       if (act === 'result') { g.stage = 'result'; H.bump(); U.sfx('win'); return; }
       if (act === 'apply') {
@@ -229,7 +236,8 @@
       if (msg.t === 'draw' && (g.stage === 'draw' || g.stage === 'gallery')) {
         const img = String(msg.img || '');
         if (img.indexOf('data:image/') !== 0) return;
-        if (img.length > 400000) return;
+        if (msg.round != null && Number(msg.round) !== Number(g.round)) return;   // 지난 라운드의 늦은 제출은 무시
+        if (img.length > 600000) { U.toast('그림이 너무 커서 받지 못했어요 — 조금 작게 그려 주세요', 'warn'); return; }
         if (!g.drawings) g.drawings = {};
         g.drawings[pid] = img;
         U.sfx('pop');

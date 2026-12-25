@@ -222,6 +222,33 @@
     return String(1000 + U.rand(9000));
   }
 
+  function normName(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+
+  /* 진행 중인 게임 상태(H.g) 안의 oldPid 를 newPid 로 옮긴다
+     (answers/locked/subs/votes/winner/buzzPid/drawings/order … 키와 배열 값 모두) */
+  function migratePid(obj, oldPid, newPid) {
+    if (!obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        if (obj[i] === oldPid) obj[i] = newPid;
+        else if (obj[i] && typeof obj[i] === 'object') migratePid(obj[i], oldPid, newPid);
+      }
+      return;
+    }
+    Object.keys(obj).forEach(function (k) {
+      if (k === oldPid) {
+        const v = obj[k];
+        delete obj[k];
+        obj[newPid] = v;
+        if (v && typeof v === 'object') migratePid(v, oldPid, newPid);
+        return;
+      }
+      const v = obj[k];
+      if (v === oldPid) obj[k] = newPid;
+      else if (v && typeof v === 'object') migratePid(v, oldPid, newPid);
+    });
+  }
+
   function onJoin(pid, msg, reply) {
     // 진행자(MC) 폰 — 참가자 명단·점수판에는 넣지 않는다
     if ((msg && msg.role === 'mc') || pid === '__mc__') {
@@ -232,6 +259,21 @@
     }
     let p = H.player(pid);
     const name = String(msg.name || '').trim().slice(0, 12) || '이름없음';
+    let inherited = false;
+    if (!p) {
+      /* 같은 이름으로 다시 들어왔는데 기존 참가자가 오프라인(튕긴 상태)이면
+         새 pid 를 기존 참가자로 합친다 — 점수·팀·아바타 그대로 유지 */
+      const key = normName(name);
+      const same = H.s.players.find(function (x) { return x.pid !== pid && !x.online && normName(x.name) === key; });
+      if (same) {
+        const oldPid = same.pid;
+        same.pid = pid;
+        if (H.net && H.net.renamePid) H.net.renamePid(oldPid, pid);
+        if (H.g) migratePid(H.g, oldPid, pid);
+        p = same;
+        inherited = true;
+      }
+    }
     if (!p) {
       const team = Math.min(MAX_TEAMS, Math.max(1, Number(msg.team) || 1));
       p = {
@@ -246,6 +288,11 @@
       H.s.players.push(p);
       U.sfx('pop');
       U.toast(name + ' 입장!', 'ok', 1600);
+    } else if (inherited) {
+      // 기존 참가자의 점수·팀·아바타를 그대로 이어받는다
+      p.online = true;
+      U.sfx('pop');
+      U.toast(name + '님 재입장 · 기존 점수 유지', 'ok', 2600);
     } else {
       p.name = name;
       p.avatar = msg.avatar || p.avatar;
@@ -481,12 +528,15 @@
           '<div class="game-grid">' + cards + '</div>' +
         '</div>' +
         '<div>' +
-          '<div class="board">' +
-            '<div class="board-title">🏆 개인 순위</div>' +
-            '<div class="lb">' + lb + '</div>' +
-            '<div class="divider"></div>' +
-            '<div class="board-title">🚩 가족팀 합산</div>' +
-            '<div class="team-total">' + teamRows + '</div>' +
+          '<div class="board board-split">' +
+            '<div class="board-col">' +
+              '<div class="board-title">🏆 개인 순위</div>' +
+              '<div class="lb lb-compact' + (ranked.length > 12 ? ' many' : '') + '">' + lb + '</div>' +
+            '</div>' +
+            '<div class="board-col">' +
+              '<div class="board-title">🚩 가족팀 합산</div>' +
+              '<div class="team-total">' + teamRows + '</div>' +
+            '</div>' +
           '</div>' +
         '</div>' +
       '</div></div>';

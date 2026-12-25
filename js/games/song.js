@@ -200,12 +200,18 @@
   function lockedOf(g) { return Object.keys(g.locked || {}); }
   function winnerOf(g) { return g.winner || null; }
 
+  function selectedEras(g) {
+    if (Array.isArray(g.eras)) return g.eras.filter(Boolean);
+    const e = String(g.era || 'all');
+    return e === 'all' ? [] : e.split(',').filter(Boolean);
+  }
   function pool(H) {
-    const era = H.g.era || 'all';
+    const sel = selectedEras(H.g);          // 빈 배열 = 전체
     const bad = H.g.badYt || [];
     const list = window.SONGS.filter(function (s) {
       const eras = String(s.era || '').split(',');
-      return (era === 'all' || eras.indexOf(era) >= 0) && bad.indexOf(s.yt) < 0;
+      const pick = !sel.length || sel.some(function (id) { return eras.indexOf(id) >= 0; });
+      return pick && bad.indexOf(s.yt) < 0;
     });
     return list.length ? list : window.SONGS.filter(function (s) { return bad.indexOf(s.yt) < 0; });
   }
@@ -284,6 +290,23 @@
     H.bump();
   }
 
+  /* ---------------- 전원 아웃 → 기회 다시 열기 ---------------- */
+  function allOutOf(H) {
+    const g = H.g;
+    const act = H.active();
+    return act.length > 0 && act.every(function (p) { return !!(g.locked && g.locked[p.pid]); });
+  }
+  function reopenAll(H) {
+    const g = H.g;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.buzzPid = null;
+    g.buzzAt = 0;
+    U.sfx('pop');
+    U.toast('🔄 기회를 다시 열었어요 — 전원 다시 도전!', 'ok', 2400);
+    H.bump();
+  }
+
   /* ---------------- game object ---------------- */
   G.song = {
     meta: M,
@@ -294,7 +317,8 @@
         stage: 'setup',
         round: 0,
         total: 6,
-        era: 'all',
+        era: 'all',         // 호환용(쉼표로 이은 문자열) · 실제 선택은 eras 배열
+        eras: [],           // 여러 장르 동시 선택 (빈 배열 = 전체 섞어서)
         queue: [],
         song: null,
         played: [],
@@ -330,6 +354,7 @@
         round: g.round,
         total: g.total,
         era: g.era,
+        eras: selectedEras(g),
         audioState: g.audioState,
         played: g.played || [],
         pts: ptsFor(g),
@@ -337,6 +362,7 @@
         locked: lockedOf(g),
         wrong: (g.wrongOrder || []).slice(),
         winner: winnerOf(g),
+        allOut: allOutOf(H),
         revealed: rev,
         song: rev ? { t: g.song && g.song.t, a: g.song && g.song.a } : null,
         rows: rev ? H.s.players.map(function (p) {
@@ -357,14 +383,17 @@
         const e = (window.SONG_ERAS || []).find(function (x) { return x.id === id; });
         return e ? e.label : id;
       }).filter(Boolean).join(' · ');
+      const sel = selectedEras(g);
       return {
         song: g.song ? { t: g.song.t, a: g.song.a, yt: g.song.yt, from: g.song.from || 0, era: g.song.era } : null,
         era: g.era,
+        eras: sel,
         eraLabel: eraNames,
         played: (g.played || []).slice(),
         pts: ptsFor(g),
         audioState: g.audioState,
         playing: !!H.playing,
+        allOut: allOutOf(H),
         wrong: (g.wrongOrder || []).slice()
       };
     },
@@ -436,16 +465,25 @@
       bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
         '<button class="btn btn-lg" data-ctl="skip">다른 곡</button><span class="spacer"></span>' +
         '<button class="btn btn-forest btn-xl" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + ptsFor(g) + '점)</button>' +
-        '<button class="btn btn-xl" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다시 기회)</button>' +
+        '<button class="btn btn-xl" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다음 사람)</button>' +
+        '<button class="btn btn-gold" data-ctl="reopen"' + ((g.wrongOrder || []).length ? '' : ' disabled') + '>🔄 전원 기회 다시 열기</button>' +
         '<button class="btn btn-lg btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
     ctl: function (H, act, t) {
       const g = H.g;
       if (act === 'era') {
-        g.era = t.dataset.era;
+        // 장르 여러 개 동시 선택(토글). 'all' 이면 전체 섞어서(선택 비움)
+        const id = t && t.dataset ? t.dataset.era : 'all';
+        let sel = selectedEras(g).slice();
+        if (!id || id === 'all') sel = [];
+        else if (sel.indexOf(id) >= 0) sel = sel.filter(function (x) { return x !== id; });
+        else sel.push(id);
+        g.eras = sel;
+        g.era = sel.length ? sel.join(',') : 'all';
         g.queue = [];
         g.lastSig = '';
+        U.sfx('pop');
         H.bump();
         return;
       }
@@ -455,6 +493,7 @@
       if (act === 'skip') { nextSong(H); return; }
       if (act === 'right') { judge(H, true); return; }
       if (act === 'wrong') { judge(H, false); return; }
+      if (act === 'reopen') { reopenAll(H); return; }
       if (act === 'reveal') {
         stopAudio(H);
         g.stage = 'reveal';
@@ -495,21 +534,30 @@
         '<div class="tv-sub">진행자 폰에서 ⭕ 정답 / ❌ 오답을 판정해요</div>';
     }
     const n = (g.wrongOrder || []).length;
+    if (n && allOutOf(H)) {
+      return '<div class="buzz-wait allout">😅 <b>전원 오답!</b>' +
+        '<div class="allout-sub">🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 <b>정답 공개</b></div>' +
+        '<div class="allout-btns">' +
+        '<button class="btn btn-gold btn-lg" data-ctl="reopen">🔄 기회 다시 열기</button>' +
+        '<button class="btn btn-ghost btn-lg" data-ctl="reveal">⏭ 정답 공개</button></div></div>';
+    }
     return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
       (n ? '<div class="tv-sub">' + n + '명은 이번 곡에서 아웃 — 남은 사람에게 기회!</div>' : '') + '</div>';
   }
 
   function tvSetup(H, el) {
     const g = H.g;
+    const sel = selectedEras(g);
     const eras = (window.SONG_ERAS || []).map(function (c) {
-      const on = (g.era || 'all') === c.id;
+      const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
       return '<button class="btn ' + (on ? 'btn-gold' : 'btn-ghost') + ' btn-lg" data-ctl="era" data-era="' + c.id + '">' +
         (on ? '✓ ' : '') + c.label + '</button>';
     }).join('');
     el.innerHTML =
       '<div class="tv-title">🎵 노래 맞추기</div>' +
       '<div class="tv-sub">전주 <b>1초</b>부터 들려줘요. 아는 노래가 나오면 폰의 <b>🔔 버저</b>를 누르세요!<br>' +
-      '가장 먼저 누른 한 명만 도전하고, 들은 길이가 짧을수록 점수가 커요 (1초 150 · 30초 50)</div>' +
+      '가장 먼저 누른 한 명만 도전하고, 들은 길이가 짧을수록 점수가 커요 (1초 150 · 30초 50)<br>' +
+      '장르는 <b>여러 개를 함께</b> 눌러도 돼요 (예: 2020년대 + 2010년대 + 팝송). <b>전체</b>를 누르면 모두 해제하고 전체에서 섞어요.</div>' +
       '<div class="row wrap-row" style="justify-content:center;gap:.6em;max-width:1100px">' + eras + '</div>' +
       '<div class="tv-sub" style="font-size:var(--t-small);color:var(--ink-soft)">2020년대 K-POP·10대 인기곡, 레전드 팝송·캐럴·가요 중에서 골라 나와요 (총 ' + (window.SONGS || []).length + '곡)</div>';
   }

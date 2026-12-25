@@ -149,6 +149,23 @@
     H.bump();
   }
 
+  /* ---------------- 전원 아웃 → 기회 다시 열기 ---------------- */
+  function allOutOf(H) {
+    const g = H.g;
+    const act = H.active();
+    return act.length > 0 && act.every(function (p) { return !!(g.locked && g.locked[p.pid]); });
+  }
+  function reopenAll(H) {
+    const g = H.g;
+    g.locked = {};
+    g.wrongOrder = [];
+    g.buzzPid = null;
+    g.buzzStep = null;
+    U.sfx('pop');
+    U.toast('🔄 기회를 다시 열었어요 — 전원 다시 도전!', 'ok', 2400);
+    H.bump();
+  }
+
   G.zoom = {
     meta: M,
 
@@ -165,6 +182,7 @@
         used: [],
         revealed: false,
         photoMode: false,
+        entry: '',           // '' = 진입(두 카드) / 'daily' / 'party'
         photoSet: 'daily',   // daily: 기본 16장 / party: 🎉 파티 참석자 모드(직접 올린 사진)
         photos: [],          // 파티 사진 목록 { id, name, answers, src, focus } — TV 메모리에만 있음
         buzzPid: null,
@@ -183,6 +201,8 @@
       if (g && (g.stage === 'play' || g.stage === 'reveal') && g.photoSet === 'party' && (!g.puzzle || !g.puzzle.src)) {
         g.stage = 'setup';
         g.puzzle = null;
+        g.entry = '';
+        g.photos = [];
       }
     },
 
@@ -212,6 +232,7 @@
         buzzPid: g.buzzPid || null,
         locked: Object.keys(g.locked || {}),
         winner: g.winner || null,
+        allOut: allOutOf(H),
         revealed: rev,
         name: rev && g.puzzle ? g.puzzle.name : null,
         rows: rows
@@ -235,6 +256,7 @@
         answers: g.puzzle ? (g.puzzle.answers || []) : [],
         answerRows: rows,
         wrong: (g.wrongOrder || []).slice(),
+        allOut: allOutOf(H),
         applied: !!g.applied,
         photoMode: !!g.photoMode,
         photoSet: g.photoSet || 'daily',
@@ -287,9 +309,21 @@
         return;
       }
       if (g.stage === 'setup') {
+        if (!g.entry) {
+          bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button><span class="spacer"></span>' +
+            '<span class="small muted">위의 두 카드 중 하나를 눌러 주세요</span>';
+          return;
+        }
+        if (g.entry === 'party') {
+          const pool = partyPool(g).length;
+          bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
+            '<button class="btn btn-lg btn-ghost" data-ctl="photoSet" data-set="">← 처음으로</button><span class="spacer"></span>' +
+            '<button class="btn btn-primary btn-xl" data-ctl="startParty"' + (pool ? '' : ' disabled') + '>' + (pool ? '이 사진들로 시작 →' : '사진을 먼저 올려 주세요') + '</button>';
+          return;
+        }
         bar.innerHTML = '<button class="btn btn-lg btn-ghost" data-act="go-home">홈으로</button>' +
           '<button class="btn btn-lg" data-ctl="photo">사진 한 장 올리기</button><span class="spacer"></span>' +
-          '<button class="btn btn-primary btn-xl" data-ctl="startMix">' + (g.photoSet === 'party' ? '일상 사진으로 시작' : '초근접 사진 시작') + '</button>';
+          '<button class="btn btn-primary btn-xl" data-ctl="startMix">초근접 사진 시작</button>';
         return;
       }
       if (g.stage === 'done') {
@@ -311,6 +345,7 @@
         '<button class="btn btn-lg" data-ctl="step"' + (g.step >= STEPS.length - 1 ? ' disabled' : '') + '>조금 더 넓게 →</button>' +
         '<button class="btn btn-forest btn-xl" data-ctl="right"' + (g.buzzPid ? '' : ' disabled') + '>⭕ 정답 (+' + buzzPts(g) + '점)</button>' +
         '<button class="btn btn-xl" data-ctl="wrong"' + (g.buzzPid ? '' : ' disabled') + '>❌ 오답 (다음 사람)</button>' +
+        '<button class="btn btn-gold" data-ctl="reopen"' + ((g.wrongOrder || []).length ? '' : ' disabled') + '>🔄 전원 기회 다시 열기</button>' +
         '<button class="btn btn-lg btn-ghost" data-ctl="reveal">정답 공개</button>';
     },
 
@@ -331,12 +366,16 @@
         return;
       }
       if (act === 'photoSet') {
-        g.photoSet = t && t.dataset && t.dataset.set === 'party' ? 'party' : 'daily';
+        const set = t && t.dataset ? t.dataset.set : '';
+        if (set === 'party') { g.photoSet = 'party'; g.entry = 'party'; }
+        else if (set === 'daily') { g.photoSet = 'daily'; g.entry = 'daily'; }
+        else { g.photoSet = 'daily'; g.entry = ''; }
         U.sfx('pop');
         H.bump();
         return;
       }
-      if (act === 'photoAdd') { addPartyPhotos(H); return; }
+      if (act === 'photoAdd') { addPartyPhotos(H, false); return; }
+      if (act === 'photoFolder') { addPartyPhotos(H, true); return; }
       if (act === 'pname') { return; }
       if (act === 'pdel') {
         const id = t && t.dataset ? t.dataset.id : '';
@@ -363,6 +402,7 @@
       if (act === 'step') { nextStep(H); return; }
       if (act === 'right') { judge(H, true); return; }
       if (act === 'wrong') { judge(H, false); return; }
+      if (act === 'reopen') { reopenAll(H); return; }
       if (act === 'reveal') { g.stage = 'reveal'; H.bump(); U.sfx('ding'); return; }
       if (act === 'apply') {
         let n = 0;
@@ -374,7 +414,7 @@
         }
         g.applied = false;
         if (n) U.toast(n + '명에게 점수를 줬어요', 'ok');
-        if (g.photoMode) { g.photoMode = false; g.stage = 'setup'; g.puzzle = null; H.bump(); return; }
+        if (g.photoMode) { g.photoMode = false; g.stage = 'setup'; g.puzzle = null; g.entry = ''; H.bump(); return; }
         newRound(H);
         return;
       }
@@ -504,27 +544,38 @@
     fr.readAsDataURL(file);
   }
 
-  function addPartyPhotos(H) {
+  /* 사진 추가 — folder=true 면 폴더 자체를 고른다(<input webkitdirectory multiple>)
+     사진 파일은 TV(이 브라우저) 메모리에만 둔다 — 서버·인터넷·폰으로 보내지 않는다 */
+  function addPartyPhotos(H, folder) {
     const g = H.g;
     if (!g.photos) g.photos = [];
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'image/*';
     inp.multiple = true;
+    if (folder) { inp.setAttribute('webkitdirectory', ''); inp.setAttribute('directory', ''); }
     inp.style.display = 'none';
     document.body.appendChild(inp);
     inp.addEventListener('change', function () {
-      const files = Array.from(inp.files || []);
+      const all = Array.from(inp.files || []);
       inp.remove();
-      if (!files.length) return;
+      const files = all.filter(function (f) {
+        if (f.type && f.type.indexOf('image/') === 0) return true;
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(f.name || '');
+      }).slice(0, 80);
+      if (!files.length) {
+        U.toast(folder ? '폴더에서 사진을 찾지 못했어요' : '사진을 고르지 않았어요', 'warn', 2400);
+        return;
+      }
       let left = files.length;
-      let added = 0;
+      let added = 0, failed = 0;
       const doneOne = function (rec) {
-        if (rec) { H.g.photos.push(rec); added++; }
+        if (rec) { H.g.photos.push(rec); added++; } else failed++;
         left--;
         if (left === 0) {
           H.lastSig = '';
-          if (added) U.toast(added + '장을 추가했어요 — 이름·확대 중심을 확인하세요', 'ok', 2600);
+          if (added) U.toast(added + '장을 추가했어요' + (failed ? ' · ' + failed + '장은 읽지 못함' : '') + ' — 이름·확대 중심을 확인하세요', 'ok', 2800);
+          else U.toast('사진을 읽지 못했어요 (HEIC 사진은 브라우저에 따라 열리지 않을 수 있어요)', 'warn', 2800);
           H.bump();
         }
       };
@@ -627,6 +678,13 @@
         '<span class="bz-name">' + U.esc(p ? p.name : '') + ' 도전!</span></div>';
     }
     const n = (g.wrongOrder || []).length;
+    if (n && allOutOf(H)) {
+      return '<div class="buzz-wait allout">😅 <b>전원 오답!</b>' +
+        '<div class="allout-sub">🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 <b>정답 공개</b></div>' +
+        '<div class="allout-btns">' +
+        '<button class="btn btn-gold btn-lg" data-ctl="reopen">🔄 기회 다시 열기</button>' +
+        '<button class="btn btn-ghost btn-lg" data-ctl="reveal">⏭ 정답 공개</button></div></div>';
+    }
     return '<div class="buzz-wait">🔔 폰의 버저를 누르세요' +
       (n ? '<div class="tv-sub">' + n + '명은 이번 사진에서 아웃</div>' : '') + '</div>';
   }
@@ -652,24 +710,50 @@
         U.esc((g.puzzle.answers || []).join(', ')) + '"></div>';
       return;
     }
+    const entry = g.entry || '';
+    if (!entry) {
+      /* 진입 화면: 큰 카드 두 개로 명확히 분리
+         ① 기본 사진 ② 우리 가족/참석자 사진(내 노트북 폴더 연결) */
+      el.innerHTML =
+        '<div class="tv-title">🔍 초근접 사진</div>' +
+        '<div class="tv-sub">어떤 사진으로 할까요? 하나를 골라 주세요.</div>' +
+        '<div class="zoom-entry">' +
+          '<button class="zoom-entry-card daily" data-ctl="photoSet" data-set="daily">' +
+            '<span class="ze-emoji">🎁</span>' +
+            '<span class="ze-t">기본 사진으로 하기</span>' +
+            '<span class="ze-d">' + '7세도 아는 사진 16종' + '<br>바로 시작할 수 있어요</span></button>' +
+          '<button class="zoom-entry-card party" data-ctl="photoSet" data-set="party">' +
+            '<span class="ze-emoji">👨‍👩‍👧‍👦</span>' +
+            '<span class="ze-t">우리 가족/참석자 사진</span>' +
+            '<span class="ze-d">내 노트북 폴더 연결<br>얼굴 사진으로 하기</span></button>' +
+        '</div>' +
+        '<div class="tv-sub" style="font-size:var(--t-small)">🔒 우리 가족 사진은 이 TV(브라우저) 메모리에만 머물러요 — 서버·인터넷·참가자 폰·진행자 폰으로 보내지 않아요.</div>';
+      return;
+    }
+    if (entry === 'party') {
+      el.innerHTML =
+        '<div class="tv-title">🔍 초근접 사진 · 👨‍👩‍👧‍👦 우리 가족/참석자 사진</div>' +
+        modeTabs(g) +
+        partySetupHtml(H);
+      return;
+    }
+    /* entry === 'daily' */
     el.innerHTML =
       '<div class="tv-title">🔍 초근접 사진</div>' +
-      '<div class="tv-sub">아주 작은 부분(<b>10%</b>)부터 조금씩 넓혀요. 7세도 알아볼 수 있는 사진 16종! 넓힐수록 점수는 작아져요.</div>' +
+      '<div class="tv-sub">' + '아주 작은 부분(<b>10%</b>)부터 조금씩 넓혀요. 7세도 알아볼 수 있는 사진 16종! 넓힐수록 점수는 작아져요.' + '</div>' +
       '<div class="row wrap-row" style="justify-content:center;gap:.35em">' +
       STEPS.map(function (s, i) {
         return '<span class="pill big-pill' + (i === 0 ? ' gold' : '') + '">' + s.pct + '%' + (i === 0 ? ' · ' + PTS[0] + '점' : '') + '</span>';
       }).join('') + '</div>' +
       modeTabs(g) +
-      '<div class="mode-field"><label>사진 세트</label><div class="mode-pick">' +
-        '<button class="mode-opt' + (g.photoSet !== 'party' ? ' sel' : '') + '" data-ctl="photoSet" data-set="daily">🖼️ 일상 사진 (기본 16장)</button>' +
-        '<button class="mode-opt' + (g.photoSet === 'party' ? ' sel' : '') + '" data-ctl="photoSet" data-set="party">🎉 파티 참석자 모드</button>' +
-      '</div></div>' +
-      (g.photoSet === 'party' ? partySetupHtml(H) :
-        '<div class="tv-sub" style="font-size:var(--t-small)">' +
-        (g.mode === 'order'
-          ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
-          : '가장 먼저 버저를 누른 한 명이 도전해요') +
-        '<br>사진은 과일·음식·동물·탈것 같은 7세도 아는 것들이 무작위로 나와요 · 🎉 파티 참석자 모드도 같은 10% 단계로 시작해요</div>');
+      '<div class="row wrap-row" style="justify-content:center;gap:.5em">' +
+        '<button class="btn btn-lg btn-ghost" data-ctl="photoSet" data-set="">← 다른 사진으로 바꾸기</button>' +
+      '</div>' +
+      '<div class="tv-sub" style="font-size:var(--t-small)">' +
+      (g.mode === 'order'
+        ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
+        : '가장 먼저 버저를 누른 한 명이 도전해요') +
+      '<br>' + '사진은 과일·음식·동물·탈것 같은 7세도 아는 것들이 무작위로 나와요' + '</div>';
   }
 
   /* 🎉 파티 참석자 모드 — TV에서 사진 여러 장 올리고 이름·확대 중심을 정한다 */
@@ -690,10 +774,11 @@
         '</div></div>';
     }).join('');
     return '<div class="party-wrap">' +
-      '<div class="party-bar">' +
-        '<button class="btn btn-primary btn-lg" data-ctl="photoAdd">📷 사진 여러 장 한꺼번에 올리기</button>' +
+      '<div class="party-bar" id="party-bar">' +
+        '<button class="btn btn-primary btn-xl" data-ctl="photoFolder">📁 내 노트북 폴더 연결하기</button>' +
+        '<button class="btn btn-gold btn-xl" data-ctl="photoAdd">📷 사진 여러 장 선택</button>' +
         '<span class="pill big-pill">' + photos.length + '장</span>' +
-        (photos.length ? '<button class="btn btn-forest btn-lg" data-ctl="startParty">이 사진들로 시작 →</button>' : '') +
+        (photos.length ? '<button class="btn btn-forest btn-xl" data-ctl="startParty">이 사진들로 시작 →</button>' : '') +
       '</div>' +
       '<div class="party-note">파일을 고르면 <b>파일 이름이 정답 이름으로 자동으로</b> 들어가요 (목록에서 고칠 수 있어요). ' +
         '예: <b>김하영1.jpeg → 김하영</b>, <b>장이은1-1a50f97….jpeg → 장이은</b>처럼 뒤에 붙은 번호·해시는 자동으로 떼어요. ' +

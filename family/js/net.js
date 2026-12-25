@@ -244,6 +244,19 @@
     try { if (conn.open) conn.send(obj); } catch (e) {}
   }
 
+  /* 참가자 id 를 바꾼다(동명 재입장 시 기존 점수를 잇기 위해) — 연결·로컬 집합의 pid 를 새 pid 로 */
+  HostNet.prototype.renamePid = function (oldPid, newPid) {
+    if (!oldPid || !newPid || oldPid === newPid) return;
+    const peerId = this.pidToPeer.get(oldPid);
+    if (peerId) {
+      const e = this.conns.get(peerId);
+      if (e) e.pid = newPid;
+      this.pidToPeer.delete(oldPid);
+      this.pidToPeer.set(newPid, peerId);
+    }
+    if (this.local && this.local.has(oldPid)) { this.local.delete(oldPid); this.local.add(newPid); }
+  };
+
   HostNet.prototype.send = function (pid, obj) {
     if (this.local.has(pid) && this.bus) {
       this.bus.post({ to: pid, payload: obj });

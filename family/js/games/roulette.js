@@ -1,5 +1,9 @@
 /* ============================================================
    game: 🎁 막판 뒤집기 찬스 (보너스 룰렛)
+   · 바퀴 세그먼트 i 의 중심 각도 = angle + i * SEG (Canvas 0° = 3시, 시계 방향 +)
+   · 핀(▼)은 12시 = 270° → 세그먼트 idx 를 핀 아래에 두려면 angle = 270 - idx*SEG
+   · 대상 모드(random/player/team)는 spin 이 덮어쓰지 않고 그대로 유지된다
+   · '팀 +100' 은 대상이 팀이어도 팀원 각자 +100 한 번씩만 (팀원 수 × 팀원 수 금지)
    ============================================================ */
 (function () {
   'use strict';
@@ -17,6 +21,24 @@
     { label: '×1.5', type: 'mul', v: 1.5, color: '#8C5A3B', text: '#fff' }
   ];
   const SEG = 360 / SEGMENTS.length;
+  const PIN = 270;   // 12시 방향 핀 (Canvas 각도)
+
+  /* 세그먼트 idx 를 핀(270°) 아래에 정확히 두는 바퀴 각도 */
+  function wantFor(idx) {
+    return ((PIN - idx * SEG) % 360 + 360) % 360;
+  }
+  /* 바퀴 각도 angle 일 때 핀(270°) 아래에 실제로 있는 세그먼트 인덱스 */
+  function idxUnderPin(angle) {
+    const a = ((angle % 360) + 360) % 360;
+    const rel = ((PIN - a) % 360 + 360) % 360;      // 핀의 '세그먼트 0 중심 기준' 상대 각도
+    let best = 0, bestD = 1e9;
+    for (let i = 0; i < SEGMENTS.length; i++) {
+      let d = Math.abs(rel - i * SEG);
+      d = Math.min(d, 360 - d);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return { idx: best, dist: bestD };
+  }
 
   function drawWheel(cv, angle) {
     if (!cv) return;
@@ -77,32 +99,49 @@
     return list;
   }
 
+  function explainOf(seg) {
+    if (seg.type === 'mul') return seg.label + ' — 점수가 ' + seg.v + '배가 돼요';
+    if (seg.type === 'catchup') return '1등 점수의 70%까지 올라가요 (이미 더 높으면 그대로)';
+    if (seg.type === 'teamadd') return '팀 전원에게 +' + seg.v + '점씩 (한 명당 한 번)';
+    return '+' + seg.v + '점';
+  }
+
+  /* 실제 점수 반영 — target 이 팀이면 팀원 전원이 대상, 개인이면 그 사람(또는 그 사람 팀)만.
+     '팀 +100' 은 대상이 팀이어도 팀원 각자 +100 씩 딱 한 번씩만 오른다. */
   function applyEffect(H, target, seg) {
     const g = H.g;
     const scores = H.s.players.map(p => p.score || 0);
     const top = Math.max.apply(null, scores.concat([0]));
-    const one = function (pid) {
-      const p = H.player(pid);
-      if (!p) return;
-      if (seg.type === 'add') H.addScore(pid, seg.v);
-      else if (seg.type === 'mul') H.setScore(pid, Math.round((p.score || 0) * seg.v));
-      else if (seg.type === 'catchup') {
-        const v = Math.round(top * seg.v);
-        if (v > (p.score || 0)) H.setScore(pid, v);
-      } else if (seg.type === 'teamadd') {
-        H.byTeam(p.team).forEach(function (q) { H.addScore(q.pid, seg.v); });
-      }
-    };
+    const teamMembers = function (teamNo) { return H.byTeam(teamNo).filter(Boolean); };
+    let targets = [];
+    let teamTargets = [];
+    if (!target) return;
     if (target.kind === 'team') {
-      H.byTeam(target.team).forEach(function (p) { one(p.pid); });
+      targets = teamMembers(target.team);
+      teamTargets = targets;
     } else {
-      one(target.pid);
+      const p = H.player(target.pid);
+      if (!p) return;
+      targets = [p];
+      teamTargets = teamMembers(p.team);
+    }
+    if (seg.type === 'teamadd') {
+      teamTargets.forEach(function (q) { H.addScore(q.pid, seg.v); });
+    } else {
+      targets.forEach(function (q) {
+        if (seg.type === 'add') H.addScore(q.pid, seg.v);
+        else if (seg.type === 'mul') H.setScore(q.pid, Math.round((q.score || 0) * seg.v));
+        else if (seg.type === 'catchup') {
+          const v = Math.round(top * seg.v);
+          if (v > (q.score || 0)) H.setScore(q.pid, v);
+        }
+      });
     }
     g.applied = true;
     g.result = {
       label: seg.label,
       targetLabel: target.label,
-      explain: seg.type === 'mul' ? seg.label + ' 배' : (seg.type === 'catchup' ? '1등 점수의 70%까지 올라가요' : seg.label + '점')
+      explain: explainOf(seg)
     };
   }
 
@@ -117,6 +156,7 @@
         targetKind: 'random',
         targetPid: '',
         targetTeam: 1,
+        lastPickedLabel: '',
         result: null,
         applied: false,
         rounds: 0
@@ -131,7 +171,8 @@
       return {
         stage: g.stage,
         spinning: g.spinning,
-        result: g.result,
+        targetKind: g.targetKind || 'random',
+        result: g.result ? { label: g.result.label, targetLabel: g.result.targetLabel, explain: g.result.explain || '' } : null,
         applied: g.applied,
         angle: g.spinning ? null : (g.angle % 360)
       };
@@ -141,7 +182,8 @@
       const g = H.g;
       return {
         targetKind: g.targetKind, targetPid: g.targetPid, targetTeam: g.targetTeam,
-        result: g.result ? { label: g.result.label, targetLabel: g.result.targetLabel } : null,
+        lastPickedLabel: g.lastPickedLabel || '',
+        result: g.result ? { label: g.result.label, targetLabel: g.result.targetLabel, explain: g.result.explain || '' } : null,
         applied: !!g.applied,
         audience: audience(H).map(function (o) {
           return { value: o.kind === 'team' ? 'team:' + o.team : 'player:' + o.pid, label: o.label };
@@ -168,6 +210,7 @@
         '<canvas id="wheel" width="560" height="560"></canvas></div>' +
         '<div id="rt-result" style="min-height:56px">' + (g.result ?
           '<div class="wheel-result">' + U.esc(g.result.targetLabel) + ' → <b>' + U.esc(g.result.label) + '</b>' +
+          (g.result.explain ? ' <span class="small muted">(' + U.esc(g.result.explain) + ')</span>' : '') +
           (g.applied ? ' <span class="pill ok">반영 완료</span>' : '') + '</div>' : '') + '</div>';
       const cv = document.getElementById('wheel');
       if (cv) { drawWheel(cv, g.angle); }
@@ -200,13 +243,15 @@
     target: null
   };
 
+  /* 대상 고르기 — 사용자가 고른 모드(random/player/team)는 그대로 두고 이번 회차의 대상만 뽑는다 */
   function pickTarget(H) {
     const g = H.g;
-    if (g.targetKind === 'player') {
+    const kind = g.targetKind || 'random';
+    if (kind === 'player') {
       const p = H.player(g.targetPid);
       if (p) return { kind: 'player', pid: p.pid, label: p.name };
     }
-    if (g.targetKind === 'team') {
+    if (kind === 'team') {
       const members = H.byTeam(g.targetTeam);
       if (members.length) return { kind: 'team', team: Number(g.targetTeam), label: H.s.teams[g.targetTeam - 1] + ' 팀 전체' };
     }
@@ -224,8 +269,8 @@
     const idx = U.rand(SEGMENTS.length);
     const seg = SEGMENTS[idx];
     g.spinning = true;
-    g.targetKind = target.kind === 'team' ? 'team' : 'player';
-    if (target.kind === 'team') g.targetTeam = target.team; else g.targetPid = target.pid;
+    /* targetKind(모드)와 고른 대상은 절대 덮어쓰지 않는다 — random 이면 매번 새로 뽑힌다 */
+    g.lastPickedLabel = target.label;
     g.result = null; g.applied = false;
 
     const bar = document.getElementById('bar');
@@ -234,11 +279,14 @@
     if (resBox) resBox.innerHTML = '<div class="pill big-pill">돌아가는 중…</div>';
 
     const cv = document.getElementById('wheel');
-    const start = g.angle % 360;
-    const want = (360 - idx * SEG) % 360;
-    const jitter = (Math.random() - 0.5) * (SEG - 12);
+    const start = ((g.angle % 360) + 360) % 360;
+    /* 세그먼트 idx 중심을 핀(270°) 아래에 정확히 맞춘다 */
+    const want = wantFor(idx);
+    /* 흔들림은 ±(SEG/2 - 7°) 안 — 핀 아래 세그먼트가 idx 에서 벗어나지 않는다 */
+    const jitter = (Math.random() - 0.5) * (SEG - 14);
+    const finalAngle = ((want + jitter) % 360 + 360) % 360;
     const turns = 5 + U.rand(3);
-    const delta = turns * 360 + ((want + jitter) - start + 360) % 360;
+    const delta = turns * 360 + ((((want + jitter) - start) % 360) + 360) % 360;
     const dur = 4200;
     const t0 = performance.now();
     U.sfx('spin');
@@ -252,20 +300,27 @@
       if (now - lastTick > 90) { lastTick = now; U.sfx('tick'); }
       if (p < 1) requestAnimationFrame(frame);
       else {
-        g.angle = (want + jitter + start + delta - delta) % 360;
+        g.angle = finalAngle;
         g.spinning = false;
-        g.result = { label: seg.label, targetLabel: target.label, seg: seg, target: target };
+        g.result = {
+          label: seg.label,
+          targetLabel: target.label,
+          explain: explainOf(seg),
+          seg: seg,
+          segIdx: idx,
+          target: target
+        };
         if (cv) drawWheel(cv, g.angle);
         const box = document.getElementById('rt-result');
         if (box) {
-          box.innerHTML = '<div class="wheel-result">' + U.esc(target.label) + ' → <b>' + U.esc(seg.label) + '</b></div>';
+          box.innerHTML = '<div class="wheel-result">' + U.esc(target.label) + ' → <b>' + U.esc(seg.label) + '</b>' +
+            ' <span class="small muted">(' + U.esc(g.result.explain) + ')</span></div>';
         }
         const b = document.getElementById('bar');
         if (b) G.roulette.controls(H, b);
         U.sfx('win');
         U.confetti(50);
         H.bumpOnly();
-        // keep TV (wheel) intact, but re-render if the host leaves: full render is fine now
       }
     }
     requestAnimationFrame(frame);
@@ -281,4 +336,13 @@
     else if (v.indexOf('player:') === 0) { H.g.targetKind = 'player'; H.g.targetPid = v.split(':')[1]; }
     H.g.result = null; H.g.applied = false;
   });
+
+  /* 테스트용 공개 (순수 수학 검증) */
+  window.__roulette = {
+    SEGMENTS: SEGMENTS,
+    SEG: SEG,
+    PIN: PIN,
+    wantFor: wantFor,
+    idxUnderPin: idxUnderPin
+  };
 })();

@@ -56,18 +56,20 @@
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
   }
 
-  function renderConnect(msg) {
+  function renderConnect(msg, reload) {
     document.getElementById('app').innerHTML =
       '<div class="waiting"><div class="big-emoji">🎤</div>' +
         '<div class="msg">' + esc(msg || 'TV 방에 연결하는 중…') + '</div>' +
-        '<div class="small muted">방 코드 ' + esc(MC.room) + ' · TV 화면이 켜져 있어야 해요</div></div>';
+        '<div class="small muted">방 코드 ' + esc(MC.room) + ' · TV 화면이 켜져 있어야 해요</div>' +
+        (reload ? '<button class="mc-btn mc-primary mc-big" id="mc-reload" style="margin-top:16px" onclick="location.reload()">새로고침</button>' : '') +
+      '</div>';
   }
 
   function connect() {
     MC.screen = 'connect';
     MC.s = null;
     MC.lastKey = '';
-    renderConnect('TV 방에 연결하는 중…');
+    renderConnect(NET.stageText('signal', { room: MC.room }));
     if (!MC.net) {
       MC.net = new NET.PlayerNet({
         joinInfo: function () { return { name: '진행자', avatar: 'santa', team: 1, role: 'mc' }; },
@@ -81,12 +83,15 @@
           if (MC.s) { MC.lastKey = ''; render(); }
           else renderConnect('다시 연결하는 중…');
         },
-        onSearching: function () {
+        onStage: function (stage, info) {
           if (MC.net && MC.net.localMode) return;
-          if (!MC.s) renderConnect('TV 화면의 방 코드를 확인하는 중…');
+          const msg = NET.stageText(stage, info);
+          if (stage === 'giveup') { MC.connected = false; renderConnect(msg, true); return; }
+          if (!MC.s) renderConnect(msg);
         },
         onGiveUp: function () {
-          renderConnect('연결이 끊겼어요. 새로고침해 주세요.');
+          MC.connected = false;
+          renderConnect('연결이 끊겼어요. 새로고침해 주세요.', true);
         }
       });
     }
@@ -154,6 +159,15 @@
       const p = findPlayer(st, pid);
       return '😅 ' + esc(p ? p.name : '?');
     }).join(' ') + '</div>';
+  }
+
+  function allOutNote(sec) {
+    if (!sec || !sec.allOut) return '';
+    return '<div class="mc-allout">😅 <b>전원 오답!</b><br>🔄 <b>기회 다시 열기</b> 로 전원 재도전, 또는 ⏭ <b>정답 공개</b></div>';
+  }
+  function reopenBtn(sec) {
+    if (!sec || !sec.wrong || !sec.wrong.length) return '';
+    return btn('🔄 전원 기회 다시 열기', 'reopen', { cls: 'mc-gold mc-big' });
   }
 
   function challengerCard(st, pid, pts) {
@@ -280,12 +294,14 @@
   function songPanel(st, g, sec) {
     if (g.stage === 'setup') {
       const eras = window.SONG_ERAS || [{ id: 'all', label: '전체' }];
-      return '<div class="mc-card"><div class="mc-h2">시대 선택</div><div class="mc-chips">' +
+      const sel = Array.isArray(sec.eras) ? sec.eras : [];
+      return '<div class="mc-card"><div class="mc-h2">노래 종류 선택 <small>· 여러 개 함께 고르기</small></div><div class="mc-chips">' +
         eras.map(function (e) {
-          const on = (sec.era || 'all') === e.id;
+          const on = e.id === 'all' ? !sel.length : sel.indexOf(e.id) >= 0;
           return '<button class="mc-chip' + (on ? ' on' : '') + '" data-mc-act="era" data-mc-ds="' + esc(JSON.stringify({ era: e.id })) + '">' + (on ? '✓ ' : '') + esc(e.label) + '</button>';
         }).join('') +
-        '</div>' + btn('🎵 게임 시작', 'begin', { cls: 'mc-primary mc-big' }) + '</div>';
+        '</div><div class="mc-note">여러 장르를 함께 켜 두면 그 장르들을 한데 섞어서 출제해요. <b>전체</b>를 누르면 모든 곡에서 섞어요.</div>' +
+        btn('🎵 게임 시작', 'begin', { cls: 'mc-primary mc-big' }) + '</div>';
     }
     if (g.stage === 'done') {
       return '<div class="mc-card center"><div class="mc-hero-emoji">🎉</div><div class="mc-hero-title">노래 맞추기 끝!</div>' +
@@ -314,7 +330,7 @@
     if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, sec.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-h2">인트로 재생</div><div class="mc-chips">' +
       [1, 3, 5, 10, 30].map(function (s) {
@@ -324,7 +340,7 @@
       btn('▶ TV 소리 켜기', 'resume', { cls: 'mc-ghost' }) +
       btn('⏭ 다른 곡', 'skip', { cls: 'mc-ghost' }) +
       btn('⏭ 정답 공개·패스', 'reveal', { cls: 'mc-ghost' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -371,12 +387,12 @@
     } else if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, g.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-chips" style="margin-top:8px">' +
       btn('🔍 조금 더 넓게 → ' + (sec.nextPct ? sec.nextPct + '%' : '끝'), 'step', { cls: 'mc-ghost', disabled: sec.nextPct == null }) +
       btn('⏭ 정답 공개', 'reveal', { cls: 'mc-primary' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -396,7 +412,7 @@
       return '<div class="mc-card center"><div class="mc-hero-emoji">🔤</div><div class="mc-hero-title">초성 퀴즈 끝!</div>' +
         btn('점수판으로', 'go_home', { cls: 'mc-primary mc-big' }) + '</div>';
     }
-    const answer = answerCard(sec.answer, (sec.answersAll || []).filter(function (x, i) { return i > 0; }).join(', '), '🔤 정답 · 참가자에게 숨김', (sec.choseong || ''));
+    const answer = answerCard(sec.answer, (sec.answersAll || []).filter(function (x, i) { return i > 0; }).join(', '), '🔤 정답 · 참가자에게 숨김', (sec.category ? '📂 ' + sec.category + ' · ' : '') + (sec.choseong || ''));
     if (g.stage === 'reveal') {
       return answer + '<div class="mc-card"><div class="mc-h2">결과</div>' +
         (sec.answerRows && sec.answerRows.length ? answerRowsHtml(sec.answerRows, st) : '<div class="mc-note">제출 답안이 없어요.</div>') +
@@ -407,6 +423,7 @@
     let h = answer;
     h += '<div class="mc-card">' +
       '<div class="mc-row"><span class="pill gold">' + g.round + ' / ' + g.total + ' 문제</span>' +
+      '<span class="pill gold">📂 ' + esc(sec.category || '') + '</span>' +
       '<span class="pill">힌트 ' + g.hintStage + ' / ' + g.hintTotal + '</span>' +
       '<span class="pill">' + (isOrder ? '⌨️ 선착순 입력' : '🔔 스피드 버저') + '</span></div>' +
       '<div class="mc-hints">' + hintsAll.map(function (hint, i) {
@@ -419,12 +436,12 @@
     } else if (g.buzzPid) {
       h += challengerCard(st, g.buzzPid, g.pts || 0);
     } else {
-      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st);
+      h += '<div class="mc-wait">🔔 버저 기다리는 중…</div>' + lockedNote(sec.wrong, st) + allOutNote(sec);
     }
     h += '<div class="mc-chips" style="margin-top:8px">' +
       btn('💡 힌트 한 개 더', 'hint', { cls: 'mc-ghost', disabled: g.hintStage >= g.hintTotal }) +
       btn('⏭ 정답 공개', 'reveal', { cls: 'mc-primary' }) +
-      '</div></div>';
+      '</div>' + reopenBtn(sec) + '</div>';
     return h;
   }
 
@@ -621,7 +638,8 @@
       '<div class="mc-note">룰렛 판은 TV 화면에 보여요. 여기서 대상과 돌리기를 제어해요.</div>' +
       sel('mc-rtarget', '돌릴 대상', [['random', '🎲 아무나 (랜덤)']].concat(opts), cur);
     if (g.result) {
-      h += '<div class="mc-win">' + esc(g.result.targetLabel) + ' → ' + esc(g.result.label) + (g.applied ? ' (반영 완료)' : '') + '</div>';
+      h += '<div class="mc-win">' + esc(g.result.targetLabel) + ' → ' + esc(g.result.label) + (g.applied ? ' (반영 완료)' : '') +
+        (g.result.explain ? '<div class="mc-note">' + esc(g.result.explain) + '</div>' : '') + '</div>';
     }
     h += '<div class="mc-chips" style="margin-top:8px">';
     if (g.result && !g.applied) h += btn('점수에 반영하기', 'applyNow', { cls: 'mc-ok' });

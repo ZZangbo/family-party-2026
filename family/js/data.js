@@ -260,23 +260,18 @@ window.ZOOM_PUZZLES = [
 ------------------------------------------------ */
 window.SONGS = [
   // ---- 동요 ----
-  { t: '아기상어', a: '핑크퐁', era: 'kids', yt: '761ae_KDg_Q' },
-  { t: '곰 세 마리', a: '핑크퐁', era: 'kids', yt: 'L6_y2KvGNts' },
   { t: '비행기', a: '톰토미', era: 'kids', yt: '8zn5Hw0K17E' },
   { t: '산토끼', a: '다나랜드', era: 'kids', yt: 'rkg-P1lCW98' },
   { t: '학교종', a: '베리퐁당', era: 'kids', yt: '-KYsZGZHPyU' },
-  { t: '작은 별', a: '핑크퐁', era: 'kids', yt: 'tIRul7vW_b0' },
-  { t: '멋쟁이 토마토', a: '핑크퐁', era: 'kids', yt: '5i-GDvqldc8' },
   { t: '올챙이와 개구리', a: '지니키즈', era: 'kids', yt: 'mI4HhD0NLw4' },
   { t: '나비야', a: '주니토니', era: 'kids', yt: '6-9XtgqiOew' },
   { t: '송아지', a: '아람북스', era: 'kids', yt: 'vNkqpIqEYdE' },
   { t: '고향의 봄', a: '리틀엔젤스', era: 'kids', yt: 'Q0ysbSGL0RQ' },
-  { t: '사과 같은 내 얼굴', a: '핑크퐁', era: 'kids', yt: 'SYSQlGsFECA' },
   { t: '둥근 해가 떴습니다', a: '꼬미꼬미', era: 'kids', yt: 'oFBlDHniOZY' },
   { t: '꼬마 자동차 붕붕', a: '동요', era: 'kids', yt: 'Bm8Q7mJPfvc' },
   { t: '뽀로로 주제가 (노는 게 제일 좋아)', a: '뽀로로', era: 'kids', yt: 'E0W5sJZ2d64' },
-  { t: '캐치! 티니핑 주제곡', a: '티니핑 뮤직', era: 'kids', yt: 'TeeY8yOhuhk' },
-  { t: '기차', a: '핑크퐁', era: 'kids', yt: 'ya_B_G4QKAY' },
+  /* 2026-12-25: 1:25 주제곡은 '티니티니 핑' 인트로가 길어서, 바로 노래가 나오는 0:57 오프닝곡(OST)으로 교체 */
+  { t: '캐치! 티니핑 오프닝곡', a: '티니핑 뮤직', era: 'kids', yt: 'c0Xv0ttPLYk' },
   { t: '작은 세상 (It’s a Small World)', a: 'Larry Groce', era: 'kids', yt: 'MVpMUgKtds4' },
 
   // ---- 유명한 CCM ----
