@@ -84,7 +84,7 @@ js/mc.js            🎤 진행자(MC) 전용 폰 화면 (?mc=1&room=...) — �
 js/player.js        폰 참가자 화면
 js/games/*.js       게임 8종 (각 게임의 mcSecret = MC 에게만 보내는 정답·비밀 정보)
 img/zoom/*.jpg      초근접 사진 퀴즈용 기본 사진 12종(위키백과 대표 이미지, 출처는 img/zoom/SOURCES.md)
-tools/              문제·곡 점검 스크립트 (chosung.py: 초2 단어 초성 100% 검사, yt_oembed_check.py: 노래 100곡 YouTube 존재·임베드 검증, yt_search.py, fetch_zoom_photos.py)
+tools/              문제·곡 점검 스크립트 (chosung.py: 초2 단어 초성 100% 검사, yt_oembed_check.py: 노래 141곡 YouTube 존재·임베드 검증, yt_search.py, fetch_zoom_photos.py)
 ```
 
 ## 참고
