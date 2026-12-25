@@ -503,8 +503,8 @@
       return '<div class="lb-row' + (i === 0 && p.score > 0 ? ' top1' : '') + '">' +
         '<div class="rank">' + medal + '</div>' +
         '<div style="font-size:var(--t-body);text-align:center">' + a.emoji + '</div>' +
-        '<div class="nm">' + U.esc(p.name) + '<span class="team-tag" style="background:' + TEAM_COLORS[t - 1] + '">' + U.esc(H.s.teams[t - 1] || (t + '팀')) + '</span>' +
-        (p.online ? '' : ' <span class="tiny muted">·오프라인</span>') + '</div>' +
+        '<div class="nm"><span class="nm-t">' + U.esc(p.name) + '</span><span class="team-tag" style="background:' + TEAM_COLORS[t - 1] + '">' + U.esc(H.s.teams[t - 1] || (t + '팀')) + '</span>' +
+        (p.online ? '' : '<span class="tiny muted offmark">·오프라인</span>') + '</div>' +
         '<div class="sc">' + U.fmt(p.score) + '</div>' +
         '<div class="adjust"><button data-act="minus" data-pid="' + p.pid + '" title="10점 빼기">−</button>' +
         '<button data-act="plus" data-pid="' + p.pid + '" title="10점 더하기">+</button></div>' +
@@ -528,7 +528,7 @@
           '<div class="game-grid">' + cards + '</div>' +
         '</div>' +
         '<div>' +
-          '<div class="board board-split">' +
+          '<div class="board board-split' + (ranked.length > 12 ? ' ind-wide' : '') + '">' +
             '<div class="board-col">' +
               '<div class="board-title">🏆 개인 순위</div>' +
               '<div class="lb lb-compact' + (ranked.length > 12 ? ' many' : '') + '">' + lb + '</div>' +

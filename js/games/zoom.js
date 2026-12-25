@@ -563,17 +563,22 @@
       }
       let left = files.length;
       let added = 0, failed = 0;
-      const doneOne = function (rec) {
-        if (rec) { H.g.photos.push(rec); added++; } else failed++;
-        left--;
-        if (left === 0) {
-          H.lastSig = '';
-          if (added) U.toast(added + '장을 추가했어요' + (failed ? ' · ' + failed + '장은 읽지 못함' : '') + ' — 이름·확대 중심을 확인하세요', 'ok', 2800);
-          else U.toast('사진을 읽지 못했어요 (HEIC 사진은 브라우저에 따라 열리지 않을 수 있어요)', 'warn', 2800);
-          H.bump();
-        }
+      /* 읽는 속도와 상관없이 사용자가 고른 파일 순서 그대로 목록에 넣는다 */
+      const slots = new Array(files.length);
+      const finishAll = function () {
+        slots.forEach(function (rec) { if (rec) { H.g.photos.push(rec); added++; } else failed++; });
+        H.lastSig = '';
+        if (added) U.toast(added + '장을 추가했어요' + (failed ? ' · ' + failed + '장은 읽지 못함' : '') + ' — 이름·확대 중심을 확인하세요', 'ok', 2800);
+        else U.toast('사진을 읽지 못했어요 (HEIC 사진은 브라우저에 따라 열리지 않을 수 있어요)', 'warn', 2800);
+        H.bump();
       };
-      files.forEach(function (f) { readPartyFile(f, doneOne); });
+      files.forEach(function (f, i) {
+        readPartyFile(f, function (rec) {
+          slots[i] = rec;
+          left--;
+          if (left === 0) finishAll();
+        });
+      });
     });
     inp.click();
   }

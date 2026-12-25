@@ -208,10 +208,7 @@
         '<option value="random"' + (g.targetKind === 'random' ? ' selected' : '') + '>🎲 아무나 (랜덤)</option>' + opts + '</select></div>' +
         '<div class="wheel-wrap"><div class="wheel-pin">▼</div>' +
         '<canvas id="wheel" width="560" height="560"></canvas></div>' +
-        '<div id="rt-result" style="min-height:56px">' + (g.result ?
-          '<div class="wheel-result">' + U.esc(g.result.targetLabel) + ' → <b>' + U.esc(g.result.label) + '</b>' +
-          (g.result.explain ? ' <span class="small muted">(' + U.esc(g.result.explain) + ')</span>' : '') +
-          (g.applied ? ' <span class="pill ok">반영 완료</span>' : '') + '</div>' : '') + '</div>';
+        '<div id="rt-result">' + resultHtml(g.result, g.applied) + '</div>';
       const cv = document.getElementById('wheel');
       if (cv) { drawWheel(cv, g.angle); }
     },
@@ -313,8 +310,7 @@
         if (cv) drawWheel(cv, g.angle);
         const box = document.getElementById('rt-result');
         if (box) {
-          box.innerHTML = '<div class="wheel-result">' + U.esc(target.label) + ' → <b>' + U.esc(seg.label) + '</b>' +
-            ' <span class="small muted">(' + U.esc(g.result.explain) + ')</span></div>';
+          box.innerHTML = resultHtml(g.result, g.applied);
         }
         const b = document.getElementById('bar');
         if (b) G.roulette.controls(H, b);
@@ -336,6 +332,15 @@
     else if (v.indexOf('player:') === 0) { H.g.targetKind = 'player'; H.g.targetPid = v.split(':')[1]; }
     H.g.result = null; H.g.applied = false;
   });
+
+  /* 결과 줄: 대상 → 결과 / 설명 / 반영 완료 배지를 세로로 쌓아 한 화면에 들어가게 */
+  function resultHtml(r, applied) {
+    if (!r) return '';
+    return '<div class="wheel-result">' +
+      '<span class="wr-main">' + U.esc(r.targetLabel) + ' → <b>' + U.esc(r.label) + '</b></span>' +
+      (r.explain ? '<span class="wr-explain">(' + U.esc(r.explain) + ')</span>' : '') +
+      (applied ? '<span class="pill ok">반영 완료</span>' : '') + '</div>';
+  }
 
   /* 테스트용 공개 (순수 수학 검증) */
   window.__roulette = {

@@ -550,15 +550,15 @@
     const sel = selectedEras(g);
     const eras = (window.SONG_ERAS || []).map(function (c) {
       const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
-      return '<button class="btn ' + (on ? 'btn-gold' : 'btn-ghost') + ' btn-lg" data-ctl="era" data-era="' + c.id + '">' +
+      return '<button class="btn era-btn ' + (on ? 'btn-gold' : 'btn-ghost') + '" data-ctl="era" data-era="' + c.id + '">' +
         (on ? '✓ ' : '') + c.label + '</button>';
     }).join('');
     el.innerHTML =
       '<div class="tv-title">🎵 노래 맞추기</div>' +
       '<div class="tv-sub">전주 <b>1초</b>부터 들려줘요. 아는 노래가 나오면 폰의 <b>🔔 버저</b>를 누르세요!<br>' +
-      '가장 먼저 누른 한 명만 도전하고, 들은 길이가 짧을수록 점수가 커요 (1초 150 · 30초 50)<br>' +
-      '장르는 <b>여러 개를 함께</b> 눌러도 돼요 (예: 2020년대 + 2010년대 + 팝송). <b>전체</b>를 누르면 모두 해제하고 전체에서 섞어요.</div>' +
-      '<div class="row wrap-row" style="justify-content:center;gap:.6em;max-width:1100px">' + eras + '</div>' +
+      '가장 먼저 누른 한 명만 도전 — 짧게 들을수록 점수가 커요<br>(1초 150 · 30초 50)<br>' +
+      '장르는 <b>여러 개를 함께</b> 골라도 돼요. <b>전체</b>를 누르면 모두 해제하고 섞어요.</div>' +
+      '<div class="row wrap-row" style="justify-content:center;gap:.5em;max-width:1500px">' + eras + '</div>' +
       '<div class="tv-sub" style="font-size:var(--t-small);color:var(--ink-soft)">2020년대 K-POP·10대 인기곡, 레전드 팝송·캐럴·가요 중에서 골라 나와요 (총 ' + (window.SONGS || []).length + '곡)</div>';
   }
 

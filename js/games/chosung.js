@@ -373,7 +373,7 @@
     const g = H.g;
     el.innerHTML =
       '<div class="tv-title">🔤 초성·연상 퀴즈</div>' +
-      '<div class="tv-sub">초성만 보고 정답을 맞혀요. 문제를 열면 <b>큰 카테고리</b>가 첫 힌트로 먼저 보이고, 막히면 설명 힌트를 하나씩!<br>' +
+      '<div class="tv-sub">초성만 보고 정답을 맞혀요. 첫 힌트는 <b>큰 카테고리</b>, 설명 힌트는 <b>어려운 것 → 결정적 단서</b> 순서!<br>' +
       '버저는 힌트를 적게 들을수록 높은 점수 (<b>힌트 0개 100점</b> → 3개 30점)</div>' +
       modeTabs(g) +
       '<div class="setup-grid" style="margin-top:6px">' +
@@ -386,29 +386,26 @@
       (g.mode === 'order'
         ? '정답을 낸 사람 중 <b>빠른 순서</b>로 1등 100 · 2등 70 · 3등 50 · 나머지 30점'
         : '가장 먼저 버저를 누른 한 명이 도전해요') +
-      '<br>단어는 초등학교 2학년도 아는 과일·간식·동물·물건·장소·놀이·계절 ' + (window.CHOSUNG || []).length + '문제 — 카테고리가 첫 힌트예요</div>';
+      '<br>초2도 아는 과일·간식·동물·물건·장소·놀이·계절 ' + (window.CHOSUNG || []).length + '문제</div>';
   }
 
   function tvPlay(H, el) {
     const g = H.g;
-    /* 첫 힌트 = 큰 카테고리 (문제 출제 직후부터 항상 표시) */
-    const catCard = '<div class="ans-card ok" style="cursor:default;border-color:rgba(201,162,39,.8)">' +
-      '<div class="mark">📂</div>' +
-      '<div class="val" style="font-size:var(--t-body)"><b>' + U.esc(g.q.cat) + '</b> · 큰 카테고리</div></div>';
+    /* 큰 카테고리가 첫 힌트. 설명 힌트 3단계(어려움 → 중간 → 결정적)를 세로로 쌓아 TV에서도 한눈에 */
     const hints = g.q.h.map(function (h, i) {
-      return '<div class="ans-card ' + (i < g.hintStage ? 'ok' : 'no') + '" style="cursor:default">' +
-        '<div class="mark">' + (i < g.hintStage ? '💡' : '❓') + '</div>' +
-        '<div class="val" style="font-size:var(--t-body)">' + (i < g.hintStage ? U.esc(h) : '힌트 ' + (i + 1)) + '</div></div>';
+      const on = i < g.hintStage;
+      return '<div class="cs-hint ' + (on ? 'on' : 'off') + '">' +
+        '<span class="cs-hint-n">' + (on ? '💡' : '❓') + '</span>' +
+        '<span class="cs-hint-t">' + (on ? U.esc(h) : '힌트 ' + (i + 1)) + '</span></div>';
     }).join('');
     el.innerHTML =
       '<div class="row" style="gap:10px;justify-content:center">' +
       '<span class="pill gold big-pill">' + g.round + ' / ' + g.total + ' 문제</span>' +
       '<span class="pill big-pill">힌트 ' + g.hintStage + ' / ' + g.q.h.length + '</span>' +
       '<span class="pill big-pill">' + (g.mode === 'order' ? '⌨️ 선착순 입력' : '🔔 스피드 버저') + '</span></div>' +
-      '<div class="tv-sub" style="margin:0;font-size:var(--t-sub);color:var(--ink-soft)">📂 카테고리 <b style="color:var(--burgundy)">' + U.esc(g.q.cat) + '</b></div>' +
-      '<div class="tv-huge" style="letter-spacing:.12em;font-size:clamp(56px,9vmin,150px);color:var(--burgundy)">' +
-      U.esc(g.q.c) + '</div>' +
-      '<div class="row wrap-row" style="justify-content:center;gap:10px;max-width:1200px">' + catCard + hints + '</div>' +
+      '<div class="cs-cat">📂 <b>' + U.esc(g.q.cat) + '</b></div>' +
+      '<div class="tv-huge cs-letters">' + U.esc(g.q.c) + '</div>' +
+      '<div class="cs-hints">' + hints + '</div>' +
       '<div id="cs-buzz"></div>' +
       '<div class="stat-row" id="cs-live"></div>';
     G.chosung.refresh(H);
@@ -443,7 +440,7 @@
     el.innerHTML =
       '<div class="small" style="letter-spacing:.3em;color:var(--ink-soft);font-weight:800">정답</div>' +
       '<div class="tv-answer">' + U.esc(g.q.a[0]) + '</div>' +
-      '<div class="tv-sub">📂 ' + U.esc(g.q.cat) + ' · ' + U.esc(g.q.c) + ' · ' + U.esc(g.q.h[0]) + '</div>' +
+      '<div class="tv-sub">📂 ' + U.esc(g.q.cat) + ' · ' + U.esc(g.q.c) + ' · ' + U.esc(g.q.h[g.q.h.length - 1]) + '</div>' +
       (winP ? '<div class="tv-sub" style="margin-top:.2em">🔔 ' + U.esc(winP.name) + ' +' + g.winner.pts + '점 · 힌트 ' + g.hintStage + '개</div>' : '') +
       (firstP ? '<div class="tv-sub" style="margin-top:.2em">🥇 ' + U.esc(firstP.name) + ' +' + ptsFor(g, firstP.pid) + '점</div>' : '') +
       '<div class="ans-grid">' + cards + '</div>';
